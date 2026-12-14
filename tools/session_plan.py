@@ -1,6 +1,7 @@
 """Build separate per-session publication plans from explicit BAIXA/post folders."""
 import argparse
 import json
+import hashlib
 import sqlite3
 import sys
 from datetime import date, datetime, timezone
@@ -45,7 +46,7 @@ def build_media_entries(selected_items):
             "path": entry["path"],
             "sha256": entry["sha256"],
             "source_sha256": entry["source_sha256"],
-            "consent_confirmed": bool(entry.get("consent_confirmed", True)),
+            "consent_confirmed": entry.get("consent_confirmed") is True,
         }
         for entry in selected_items
     ]
@@ -70,6 +71,7 @@ def build_settings(platform, studio_defaults, title=None):
             settings["title"] = title
     elif platform == "tiktok":
         settings.pop("video_made_with_ai", None)
+        settings["brand_organic_toggle"] = True
         if title:
             settings["title"] = title
     return settings
@@ -136,7 +138,17 @@ def build_session_plans(
         raise ValueError("studio_defaults.workspace_scope is required")
     lead_minutes = studio_defaults.get("lead_minutes", 0)
     zone = cal.local_zone(config)
-    busy_extra = cal.queue_busy(queue_path, zone) if queue_path else None
+    busy_extra = cal.queue_busy(queue_path, zone) if queue_path else {}
+    plans_dir = root / "workspace" / "plans"
+    plans_dir.mkdir(parents=True, exist_ok=True)
+    previous = []
+    for path in sorted(plans_dir.glob("lote-*.json")):
+        old = read_json(path)
+        if not isinstance(old.get("items"), list):
+            raise ValueError("invalid existing plan; review before planning")
+        previous.append((path, old))
+        for item in old["items"]:
+            busy_extra.setdefault(item["integration_id"], []).append(post.aware(item["scheduled_at"]).astimezone(zone))
     slots = cal.assign_profiles(
         config,
         start,
@@ -158,22 +170,41 @@ def build_session_plans(
     ordered_aliases = sorted(accounts, key=lambda alias: (plat_by_id[accounts[alias]] != "instagram", alias))
 
     outputs = []
+    seen_sessions = set()
+    used_slots = {alias: 0 for alias in accounts}
     for session_idx, folder in enumerate(folders):
         prep = imp.prepare(folder, root=root, consent_confirmed=consent_confirmed)
         manifest = read_json(root / prep["manifest"])
         session_id = manifest["session_id"]
+        signature = hashlib.sha256(post.canonical(sorted({x["source_sha256"] for x in manifest["items"]})).encode()).hexdigest()
+        if session_id in seen_sessions or signature in seen_sessions:
+            outputs.append({"session_id":session_id,"status":"DUPLICATE_INPUT","lint_ok":False,"coverage_ok":False,"queue_conflicts":[]})
+            continue
+        seen_sessions.update((session_id,signature))
+        if prep["warnings"] or not manifest["items"]:
+            outputs.append({"session_id":session_id,"status":"IMPORT_BLOCKED","warnings":prep["warnings"],"lint_ok":False,"coverage_ok":False,"queue_conflicts":[]})
+            continue
+        matching = [(path,old) for path,old in previous if old.get("session_id")==session_id or old.get("session_signature")==signature]
+        planned_accounts = {item["integration_id"] for _,old in matching for item in old["items"]}
+        if set(accounts.values()) <= planned_accounts:
+            outputs.append({"session_id":session_id,"status":"ALREADY_PLANNED","plan_paths":[path.relative_to(root).as_posix() for path,_ in matching],"lint_ok":False,"coverage_ok":True,"queue_conflicts":[]})
+            continue
         session_captions = {}
         if isinstance(captions, dict):
             session_captions = captions.get(session_id) or captions.get(str(session_idx)) or {}
 
         items = []
         conflicts = []
+        backlog = []
         for alias in ordered_aliases:
             iid = accounts[alias]
             platform = plat_by_id[iid]
+            if iid in planned_accounts:
+                continue
             avail = slots_by_alias[alias]
-            if session_idx >= len(avail):
-                raise ValueError(f"no candidate slot available for {alias} at session index {session_idx}")
+            if used_slots[alias] >= len(avail):
+                backlog.append({"profile_alias":alias,"reason":"NO_SLOT"})
+                continue
             max_photos = rules.RULES[platform]["photo_max"]
             custom = session_captions.get(alias, {}) if isinstance(session_captions, dict) else {}
             chosen_ids = custom.get("media_ids")
@@ -183,6 +214,8 @@ def build_session_plans(
                 found = queue_conflicts(queue_path, iid, media)
                 if found:
                     conflicts.append({"profile_alias": alias, "conflicts": found})
+                    backlog.append({"profile_alias":alias,"reason":"MEDIA_ALREADY_RESERVED"})
+                    continue
             fmt = "photo" if len(media) == 1 else "carousel"
             title = custom.get("title")
             caption_text = custom.get("caption") or f"TODO: escrever legenda editorial para {alias} ({session_id})."
@@ -192,15 +225,20 @@ def build_session_plans(
                     "integration_id": iid,
                     "platform": platform,
                     "format": fmt,
-                    "scheduled_at": avail[session_idx],
+                    "scheduled_at": avail[used_slots[alias]],
+                    "campaign": "natal-2026",
+                    "session_id": session_id,
+                    "session_signature": signature,
                     "caption": caption_text,
                     "settings": build_settings(platform, studio_defaults, title=title),
                     "media": media,
                 }
             )
+            used_slots[alias] += 1
 
         plan = {
             "session_id": session_id,
+            "session_signature": signature,
             "workspace_scope": scope,
             "approved_by": "",
             "approved_at": "",
@@ -208,12 +246,16 @@ def build_session_plans(
             "items": items,
         }
         verify_x_cover(plan, manifest)
-        dest = root / "workspace" / "plans" / f"lote-{session_id}.json"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        imp.atomic(dest, json.dumps(plan, ensure_ascii=False, indent=2).encode("utf-8"))
-
+        if not items:
+            outputs.append({"session_id":session_id,"status":"BACKLOG","backlog":backlog,"lint_ok":False,"coverage_ok":False,"queue_conflicts":conflicts})
+            continue
+        dest = plans_dir / f"lote-{session_id}-{pq.fingerprint(plan)[:16]}.json"
+        with dest.open("x",encoding="utf-8") as handle:
+            json.dump(plan,handle,ensure_ascii=False,indent=2)
+        previous.append((dest,plan))
         lint_rows = rules.lint(plan, schemas=schemas)
-        cov = rules.coverage(plan, integrations, schemas=schemas)
+        combined = {"items":[item for _,old in matching for item in old["items"]]+items}
+        cov = rules.coverage(combined, integrations, schemas=schemas)
         outputs.append(
             {
                 "session_id": session_id,
@@ -224,6 +266,8 @@ def build_session_plans(
                 "lint_ok": all(row["ok"] for row in lint_rows),
                 "coverage_ok": cov["ok"],
                 "queue_conflicts": conflicts,
+                "backlog": backlog,
+                "status": "PLANNED" if all(row["ok"] for row in lint_rows) and not backlog else "REVIEW_REQUIRED",
             }
         )
     return outputs

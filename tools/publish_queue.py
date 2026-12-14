@@ -29,6 +29,9 @@ def connect(path=None):
     CREATE TABLE IF NOT EXISTS used_media (
         account TEXT NOT NULL, sha TEXT NOT NULL, job TEXT NOT NULL REFERENCES jobs(key),
         PRIMARY KEY(account,sha));
+    CREATE TABLE IF NOT EXISTS session_claims (
+        scope TEXT NOT NULL, account TEXT NOT NULL, identity TEXT NOT NULL,
+        job TEXT NOT NULL REFERENCES jobs(key), PRIMARY KEY(scope,account,identity));
     CREATE TABLE IF NOT EXISTS uploads (
         scope TEXT NOT NULL, sha TEXT NOT NULL, state TEXT NOT NULL,
         media_id TEXT, path TEXT, updated TEXT NOT NULL,
@@ -54,6 +57,8 @@ def reserve(db, plan, index, schemas=None):
     db.execute("BEGIN IMMEDIATE")
     try:
         db.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",(job,account,utc,"RESERVED",None,clock(),digest))
+        for identity in {item.get("session_id") or plan.get("session_id"),item.get("session_signature") or plan.get("session_signature")} - {None,""}:
+            db.execute("INSERT INTO session_claims VALUES(?,?,?,?)",(scope_for(plan),account,identity,job))
         for media in item["media"]:
             db.executemany("INSERT INTO used_media VALUES(?,?,?)",
                            ((account,sha,job) for sha in post.media_hashes(media)))
@@ -112,6 +117,9 @@ def claim_upload(db, plan, index, media_index, schemas=None):
     db.execute("BEGIN IMMEDIATE")
     try:
         job = key(item)
+        for identity in {item.get("session_id") or plan.get("session_id"),item.get("session_signature") or plan.get("session_signature")} - {None,""}:
+            prior=db.execute("SELECT job FROM session_claims WHERE scope=? AND account=? AND identity=?",(scope,item["integration_id"],identity)).fetchone()
+            if prior and prior[0]!=job: raise ValueError("session already reserved for this profile")
         for identity in post.media_hashes(entry):
             other_job = db.execute("SELECT job FROM used_media WHERE account=? AND sha=?",
                                    (item["integration_id"], identity)).fetchone()

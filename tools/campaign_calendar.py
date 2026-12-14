@@ -76,6 +76,7 @@ def assign(config,rows,accounts,existing,busy_extra=None):
     for account, extra_times in (busy_extra or {}).items():
         if account in busy:
             busy[account].extend(dt.astimezone(brt) if dt.tzinfo else dt.replace(tzinfo=timezone.utc).astimezone(brt) for dt in extra_times)
+    busy={account:sorted(set(times)) for account,times in busy.items()}
     result=[]
     gap=timedelta(minutes=config["minimum_gap_minutes"])
     maximum=config["default_max_feed_posts_per_profile_day"]
@@ -162,8 +163,20 @@ def assign_profiles(config, start, end, accounts, existing, integrations, prefer
                     raise ValueError("unsupported timing source")
                 windows.append((day, (entry["start"], entry["end"]), goals[day], entry["source"]))
         windows.sort(key=lambda window: (window[0], window[3] != "instagram_insights", window[1][0]))
-        rows = account_candidates(base, zone, ready_at, cadence.get("candidate_window_minutes", 0), offset, windows)
-        rows = [row for row in rows if row["utc"] not in occupied]
+        if config.get("publication_windows"):
+            by_time = {}
+            for day, goal in sorted(goals.items()):
+                for bounds in config["publication_windows"]:
+                    for minute in range(minutes(bounds[0])+offset%15,minutes(bounds[1])+1,15):
+                        when=datetime.combine(day,time(minute//60,minute%60),zone)
+                        if when>ready_at:
+                            by_time[when]=slot(when,goal,"editorial_window")
+            for row in account_candidates([],zone,ready_at,0,offset,windows):
+                by_time[datetime.fromisoformat(row["local"])]=row
+            rows=sorted(by_time.values(),key=lambda r:(r["local"][:10],r["timing_source"]=="editorial_window",r["local"]))
+        else:
+            rows = account_candidates(base, zone, ready_at, cadence.get("candidate_window_minutes", 0), offset, windows)
+        # Independent profiles do not consume one another's capacity.
         account_config = {**config, "default_max_feed_posts_per_profile_day": daily, "minimum_gap_minutes": gap}
         slots = assign(account_config, rows, {alias: accounts[alias]}, existing, busy_extra=busy_extra)
         occupied.update(row["utc"] for row in slots)

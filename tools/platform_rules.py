@@ -27,12 +27,14 @@ def validate_item(item, schemas=None):
     if fmt not in rule["formats"]: raise ValueError("format unsupported by local policy")
     caption=item.get("caption")
     n=units(caption)
+    if re.search(r"\b(?:TODO|REPLACE|PLACEHOLDER|TBD)\b|\[COLE AQUI",caption,re.I): raise ValueError("unfinished editorial caption")
     if not caption.strip() or n>caption_limit: raise ValueError(f"{platform}: caption {n}/{caption_limit}")
     settings=item.get("settings")
     if not isinstance(settings,dict): raise ValueError("settings object required")
     if "title" in settings:
         title=settings["title"]
         count=units(title)
+        if re.search(r"\b(?:TODO|REPLACE|PLACEHOLDER|TBD)\b",title,re.I): raise ValueError("unfinished title")
         live_title = live_props.get("title", {}).get("maxLength") if isinstance(live_props.get("title"), dict) else None
         title_limits = [limit for limit in (rule.get("title_max"), live_title) if limit is not None]
         if title_limits and count>min(title_limits): raise ValueError("title exceeds limit")
@@ -57,6 +59,7 @@ def validate_item(item, schemas=None):
         if not AI_LABEL_ALLOWED and settings.get("made_with_ai") is True: raise ValueError("AI label must stay disabled (made_with_ai=false)")
     if platform=="facebook" and ("url" in settings or ("title" in settings and fmt!="video")): raise ValueError("Facebook setting incompatible with media type")
     if platform=="tiktok":
+        if item.get("campaign")=="natal-2026" and settings.get("brand_organic_toggle") is not True: raise ValueError("studio promotion requires TikTok brand_organic_toggle=true")
         if settings.get("content_posting_method")!="DIRECT_POST": raise ValueError("TikTok scheduling requires DIRECT_POST")
         privacy_enum = set(live_props.get("privacy_level", {}).get("enum", ())) or TIKTOK_PRIVACY
         privacy = settings.get("privacy_level")

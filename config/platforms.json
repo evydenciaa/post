@@ -55,7 +55,7 @@
         "comment": true,
         "autoAddMusic": "no",
         "brand_content_toggle": false,
-        "brand_organic_toggle": false
+        "brand_organic_toggle": true
       }
     },
     "pinterest": {
