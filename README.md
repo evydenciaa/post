@@ -47,3 +47,8 @@ Para filtrar horários por perfil, exporte o JSON normalizado da consulta oficia
 - Snapshot real de integrações fica local. O lint não substitui schemas vivos nem aprovação. Todas as contas participam, sem selecionar apenas as prioritárias. O agendamento continua condicionado à autorização do lote.
 
 Exemplos de legendas específicas: templates/captions.natal.example.json. A cobertura considera somente itens que passam o lint local.
+
+## V4 — receber uma pasta pronta do estúdio
+Instale dependências de imagens: `python -m pip install -r requirements.txt`.
+`python tools/import_session.py --folder "L:\\NATAL\\<mes>\\<dia>\\<sessao>\\BAIXA\\post"`
+O comando prepara manifest, exportações JPEG e prancha local, sem modificar a origem, sem upload e sem publicação. Preserve horizontal 2500x1786 e marca do estúdio. Consentimento continua pendente até aprovação. Leia docs/photo-sessions.md. Use o manifest da sessão, não misture arquivos de outras sessões ou exportações antigas.

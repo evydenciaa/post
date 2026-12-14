@@ -7,3 +7,5 @@ Leia config/campaigns/natal-2026.json, config/brand.md e docs/natal-editorial.md
 Para minimizar conflitos, exporte consulta de posts recente e mapa autorizado de perfis ao workspace local e execute campaign_calendar.py com --accounts e --existing. Use somente candidatos como base de plano; não confunda horário de post com vaga de sessão.
 
 Use evydencia-platforms para legendas e formatos, verifique coverage com snapshot atual e liste bloqueios. Não excluir Pinterest, TikTok, perfis pessoais ou comunitários por decisão editorial unilateral.
+
+Para BAIXA/post, cada diretório é uma sessão; use import_session.py e a prancha local. Se o conjunto mostrar Natal e Ano Novo, explore a narrativa dos dois cenários; se mostrar apenas Natal, não afirmar que as imagens mostram Ano Novo. Três fotos complementares são suficientes. Adapte as legendas ao visual real e a todos os perfis habilitados, com aprovação.

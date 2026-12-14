@@ -26,3 +26,9 @@ Leia apenas a skill pertinente e docs/workflow.md quando necessário. Use skill 
 - Natal: TODOS os perfis habilitados retornados pela descoberta atual participam. Não restringir a perfis prioritários. Perfil desconectado, incompatibilidade ou ausência de mídia autorizada: registrar bloqueio, nunca omitir silenciosamente.
 - Use skill evydencia-platforms antes de escrever legendas ou escolher formatos. Leia config/platforms.json e docs/platforms.md. Gere uma legenda por perfil, respeitando objetivo, audiência e contagem UTF-16. Não preencher até o limite máximo nem truncar automaticamente.
 - Inclua platform em cada item do plano. Rode python tools/platform_rules.py lint PLANO antes da aprovação, e python tools/platform_rules.py coverage PLANO SNAPSHOT para conferir todos os canais habilitados. O validador de publicação também aplica as regras locais. Consulte schema/integração de cada conta antes da criação; o menor limite aplicável prevalece.
+
+## V4 — fluxo real de fotos
+- Quando o gestor indicar uma pasta BAIXA/post, use tools/import_session.py --folder com caminho exato entre aspas. Nunca percorra outras sessões sem solicitação. Leia docs/photo-sessions.md e skill evydencia-media.
+- Trate uma pasta post como uma sessão; não misture famílias, não interpretar prefixos de nomes como ordem. Use manifest atual e contact sheet local; não exponha caminhos com nome/telefone.
+- Padrão auditado: JPEG sRGB horizontal 2500x1786. Preserve proporção e marca d'água; não impor 4:5. Legenda depende de análise visual de Natal/Ano Novo, não nome da pasta.
+- A seleção em post não é autorização de divulgação. Confirme antes de upload; use source_sha256 para revisão de duplicidades de variantes.
