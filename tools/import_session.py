@@ -8,13 +8,16 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import shutil
+import subprocess
 from PIL import Image, ImageCms, ImageDraw, ImageOps
 import post
 
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_FILES = 200
-EXT = {".jpg", ".jpeg"}
+EXT = {".jpg", ".jpeg", ".mp4"}
+MAX_VIDEO_BYTES = 512 * 1024 * 1024
 JPEG_MARKER = re.compile(rb"\xff+([^\x00\xff])")
 SCAN_END = re.compile(rb"\xff+([^\x00\xff\xd0-\xd7])")
 IMAGE_SEGMENTS = {0xC0, 0xC1, 0xC2, 0xC4, 0xDA, 0xDB, 0xDD}
@@ -125,6 +128,43 @@ def inspect_photo(raw):
             "resized":False,
         }
 
+def inspect_video(raw, temp_dir):
+    """Stage MP4 with FFmpeg stream copy, and sample one local review frame."""
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise ValueError("FFmpeg and FFprobe required for video")
+    with tempfile.TemporaryDirectory(dir=temp_dir) as tmp:
+        source=Path(tmp)/"source.mp4"
+        source.write_bytes(raw)
+        info=post.probe(source)
+        if not info or not info.get("duration"):
+            raise ValueError("unreadable video metadata")
+        streams=info["streams"]
+        videos=[x for x in streams if x["codec_type"]=="video"]
+        if len(videos)!=1 or videos[0]["codec_name"]!="h264":
+            raise ValueError("export a single H264 video before importing")
+        if any(x["codec_name"]!="aac" for x in streams if x["codec_type"]=="audio"):
+            raise ValueError("export AAC audio before importing")
+        duration=float(info["duration"])
+        if not 0<duration<=3600:
+            raise ValueError("invalid video duration")
+        target=Path(tmp)/"clean.mp4"
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-i",str(source),
+                        "-map","0:v:0","-map","0:a:0?","-map_metadata","-1",
+                        "-map_chapters","-1","-c","copy","-movflags","+faststart",str(target)],
+                       check=True,capture_output=True,timeout=120)
+        frame=Path(tmp)/"frame.jpg"
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-ss",str(min(duration/2,2)),
+                        "-i",str(target),"-frames:v","1","-vf","scale=320:225:force_original_aspect_ratio=decrease",str(frame)],
+                       check=True,capture_output=True,timeout=60)
+        with Image.open(frame) as im:
+            thumb=im.convert("RGB").copy()
+        w,h=videos[0]["width"],videos[0]["height"]
+        if not w or not h:
+            raise ValueError("unknown video dimensions")
+        return target.read_bytes(),thumb,{"format":"MP4","width":w,"height":h,
+            "duration":duration,"codec":"h264","orientation":"vertical" if h>w else "horizontal" if w>h else "square",
+            "reencoded":False,"resized":False,"metadata_stripped":True}
+
 def prepare(folder, root=None, consent_confirmed=True):
     folder=session_folder(folder)
     root=Path(root or post.ROOT).resolve()
@@ -143,29 +183,31 @@ def prepare(folder, root=None, consent_confirmed=True):
             errors.append({"file_index":file_count,"reason":"unsupported extension; review separately"})
             continue
         try:
-            if file.stat().st_size>MAX_BYTES: raise ValueError("file too large")
-            with file.open("rb") as handle: raw=handle.read(MAX_BYTES+1)
-            if len(raw)>MAX_BYTES: raise ValueError("file too large")
+            is_video=file.suffix.casefold()==".mp4"
+            limit=MAX_VIDEO_BYTES if is_video else MAX_BYTES
+            if file.stat().st_size>limit: raise ValueError("file too large")
+            with file.open("rb") as handle: raw=handle.read(limit+1)
+            if len(raw)>limit: raise ValueError("file too large")
             source_hash=sha(raw)
             if source_hash in seen:
                 duplicate_count += 1
                 continue
-            data,thumb,meta=inspect_photo(raw)
+            data,thumb,meta=inspect_video(raw,None) if is_video else inspect_photo(raw)
             output_hash=sha(data)
-            target=work/"exports"/session/(output_hash+".jpg")
+            target=work/"exports"/session/(output_hash+(".mp4" if is_video else ".jpg"))
             if not target.exists() or sha(target.read_bytes())!=output_hash:
                 atomic(target,data)
             # IDs are local; no client names, phone numbers or original filenames in output.
             image_id="F"+str(len(rows)+1).zfill(2)
-            highlight = is_highlight(file)
+            highlight = not is_video and is_highlight(file)
             rows.append({"image_id":image_id,"path":target.relative_to(root).as_posix(),
                          "sha256":output_hash,"source_sha256":source_hash,
                          "source_bytes":len(raw),"bytes":len(data),
-                         "highlight_hint":highlight,
+                         "highlight_hint":highlight,"media_type":"video" if is_video else "photo",
                          "consent_confirmed":bool(consent_confirmed),**meta})
             seen.add(source_hash)
-            thumbs.append((f"{image_id} [X]" if highlight else image_id,thumb))
-        except (ValueError,OSError,ImageCms.PyCMSError,Image.DecompressionBombError) as exc:
+            thumbs.append((f"{image_id} [VIDEO]" if is_video else f"{image_id} [X]" if highlight else image_id,thumb))
+        except (ValueError,OSError,ImageCms.PyCMSError,Image.DecompressionBombError,subprocess.SubprocessError) as exc:
             errors.append({"file_index":file_count,"reason":type(exc).__name__})
     # Only a small local review sheet; never use this file as a publishable asset.
     sheet_path=work/"reports"/session/"contact.jpg"

@@ -104,9 +104,9 @@ class SessionPlanTests(unittest.TestCase):
         plan3 = json.loads((self.root / results[2]["plan_path"]).read_text(encoding="utf-8"))
         by_alias = {item["profile_alias"]: item["scheduled_at"] for item in plan3["items"]}
         self.assertTrue(by_alias["estudio-ig"].startswith("2026-12-14"))
-        self.assertTrue(by_alias["estudio-fb"].startswith("2026-12-15"))
-        self.assertTrue(by_alias["estudio-pin"].startswith("2026-12-15"))
-        self.assertTrue(by_alias["estudio-tt"].startswith("2026-12-15"))
+        self.assertTrue(by_alias["estudio-fb"].startswith("2026-12-14"))
+        self.assertTrue(by_alias["estudio-pin"].startswith("2026-12-14"))
+        self.assertTrue(by_alias["estudio-tt"].startswith("2026-12-14"))
 
     def test_detects_queue_media_conflict(self):
         f1 = self.make_folder("FamDup", [("x1.jpg", (90, 91, 92)), ("02.jpg", (93, 94, 95))])
@@ -144,6 +144,25 @@ class SessionPlanTests(unittest.TestCase):
         self.assertEqual(len(res[0]["queue_conflicts"]), 1)
         self.assertEqual(res[0]["queue_conflicts"][0]["profile_alias"], "estudio-ig")
 
+
+    def test_repeated_folder_returns_existing_plan(self):
+        folder=self.make_folder("Repeated",[("X1.jpg",(2,4,6))])
+        kwargs=dict(root=self.root,now=datetime(2026,12,14,12,tzinfo=timezone.utc))
+        args=([folder],date(2026,12,14),date(2026,12,15),self.accounts,{"posts":[]},self.integrations,self.defaults)
+        first=sp.build_session_plans(*args,**kwargs)
+        plan=self.root/first[0]["plan_path"]
+        before=plan.read_bytes()
+        second=sp.build_session_plans(*args,**kwargs)
+        self.assertEqual(second[0]["status"],"ALREADY_PLANNED")
+        self.assertEqual(plan.read_bytes(),before)
+        self.assertFalse(first[0]["lint_ok"]) # missing captions are not publishable
+
+    def test_choose_video_and_photo(self):
+        manifest={"cover_image_id":"F01","items":[{"image_id":"F01","media_type":"photo","highlight_hint":True},{"image_id":"F02","media_type":"photo"},{"image_id":"F03","media_type":"video"}]}
+        self.assertEqual(sp.choose_media(manifest,"instagram",{})[0],"carousel")
+        self.assertEqual(sp.choose_media(manifest,"instagram",{"format":"video"})[0],"reel")
+        fmt,items=sp.choose_media(manifest,"pinterest",{"format":"video"})
+        self.assertEqual((fmt,[x["image_id"] for x in items]),("video",["F03","F01"]))
 
 if __name__ == "__main__":
     unittest.main()

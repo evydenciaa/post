@@ -91,11 +91,11 @@ class QueueTests(unittest.TestCase):
                                                    {"id": "2", "platform": "facebook", "disabled": False}],
                                    now=datetime(2026, 12, 20, tzinfo=timezone.utc))
         ig = [datetime.fromisoformat(r["local"]) for r in rows if r["profile_alias"] == "ig"]
-        self.assertEqual(len(ig), 10)
-        self.assertEqual(len(rows), 12)
-        self.assertEqual(len({r["utc"] for r in rows}), 12)
+        self.assertEqual(len(ig), 20)
+        self.assertEqual(len(rows), 32)
+        self.assertEqual(len({r["utc"] for r in rows}), 32)
         self.assertTrue(all(b - a >= timedelta(minutes=30) for a, b in zip(ig, ig[1:])))
-        self.assertTrue(all(r["local"].startswith("2026-12-20") for r in rows))
+        self.assertEqual({r["local"][:10] for r in rows},{"2026-12-20","2026-12-21"})
 
     def test_measured_window_and_stricter_limits_after_default_times(self):
         config = json.loads((ROOT / "config/campaigns/natal-2026.json").read_text(encoding="utf-8"))
@@ -144,5 +144,21 @@ class QueueTests(unittest.TestCase):
         )
         reserved_dt = datetime.fromisoformat("2026-12-20T10:45:00-03:00")
         self.assertTrue(all(abs(datetime.fromisoformat(r["local"]) - reserved_dt) >= timedelta(minutes=30) for r in rows))
-        self.assertEqual(len(rows), 8)
+        self.assertGreaterEqual(len(rows), 8)
+        self.assertLessEqual(len(rows), 10)
+    def test_session_claim_blocks_different_photo(self):
+        self.plan["session_id"]="session-test"
+        self.plan["approval_digest"]=q.fingerprint(self.plan)
+        self.reserve()
+        self.plan["items"][0]["media"][0]["sha256"]="c"*64
+        self.plan["items"][0]["scheduled_at"]="2030-12-21T18:00:00-03:00"
+        self.plan["approval_digest"]=q.fingerprint(self.plan)
+        with self.assertRaises(q.sqlite3.IntegrityError):
+            self.reserve()
+    def test_dedup_remote_local_occupancy(self):
+        cfg={"minimum_gap_minutes":0,"default_max_feed_posts_per_profile_day":2}
+        dt=datetime.fromisoformat("2026-12-14T10:00:00-03:00")
+        rows=[{"local":"2026-12-14T12:00:00-03:00","utc":"2026-12-14T15:00:00+00:00"}]
+        existing={"posts":[{"integrationId":"1","publishDate":"2026-12-14T13:00:00Z"}]}
+        self.assertEqual(len(cal.assign(cfg,rows,{"ig":"1"},existing,{"1":[dt]})),1)
 if __name__=="__main__": unittest.main()

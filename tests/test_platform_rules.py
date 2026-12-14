@@ -65,4 +65,12 @@ class RulesTests(unittest.TestCase):
         b["caption"]="Natal"
         b["platform"]="tiktok"
         self.assertFalse(p.coverage({"items":[item(),b]},snapshot)["ok"])
+    def test_placeholder_blocked(self):
+        with self.assertRaises(ValueError): p.validate_item(item(caption="TODO: legenda"))
+    def test_commercial_tiktok(self):
+        row=item("tiktok",settings=dict(p.RULES["tiktok"]["default_settings"]))
+        row["campaign"]="natal-2026"
+        p.validate_item(row)
+        row["settings"]["brand_organic_toggle"]=False
+        with self.assertRaises(ValueError): p.validate_item(row)
 if __name__=="__main__": unittest.main()

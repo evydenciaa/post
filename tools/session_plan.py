@@ -21,12 +21,12 @@ def read_json(path):
 
 def ordered_manifest_items(manifest, max_photos, chosen_ids=None):
     """Order session photos so any X-prefixed highlight is always first (cover)."""
-    by_id = {item["image_id"]: item for item in manifest.get("items", [])}
+    by_id = {item["image_id"]: item for item in manifest.get("items", []) if item.get("media_type","photo")=="photo"}
     if not by_id:
         raise ValueError("session manifest has no images")
     cover_id = manifest.get("cover_image_id")
     if chosen_ids is None:
-        selected = list(manifest["items"])
+        selected = list(by_id.values())
     else:
         selected = [by_id[img_id] for img_id in chosen_ids]
         if not selected:
@@ -38,6 +38,29 @@ def ordered_manifest_items(manifest, max_photos, chosen_ids=None):
     ordered = highlights + others
     return ordered[:max_photos]
 
+
+def choose_media(manifest, platform, custom):
+    photos=[x for x in manifest["items"] if x.get("media_type","photo")=="photo"]
+    videos=[x for x in manifest["items"] if x.get("media_type")=="video"]
+    choice=custom.get("format")
+    if choice not in (None,"photo","carousel","video","reel"):
+        raise ValueError("unsupported editorial format")
+    if choice in ("video","reel") or not photos:
+        selected_id=custom.get("video_id")
+        if selected_id:
+            videos=[x for x in videos if x["image_id"]==selected_id]
+        if len(videos)!=1:
+            raise ValueError("select exactly one reviewed video")
+        selected=[videos[0]]
+        if platform=="pinterest":
+            cover_id=manifest.get("cover_image_id") or custom.get("cover_image_id")
+            cover=next((x for x in photos if x["image_id"]==cover_id),None)
+            if cover is None:
+                raise ValueError("Pinterest video requires reviewed photo cover")
+            selected.append(cover)
+        return ("reel" if platform=="instagram" else "video"),selected
+    selected=ordered_manifest_items(manifest,1 if choice=="photo" else rules.RULES[platform]["photo_max"],custom.get("media_ids"))
+    return ("photo" if len(selected)==1 else "carousel"),selected
 
 def build_media_entries(selected_items):
     """Convert manifest image records into plan media entries."""
@@ -109,7 +132,13 @@ def verify_x_cover(plan, manifest):
     if not cover_item:
         raise ValueError("manifest cover_image_id missing from items")
     for idx, item in enumerate(plan.get("items", [])):
-        if not item.get("media") or item["media"][0]["sha256"] != cover_item["sha256"]:
+        if item["format"] in ("video","reel"):
+            if item["platform"]!="pinterest":
+                continue
+            position=1
+        else:
+            position=0
+        if len(item.get("media",[]))<=position or item["media"][position]["sha256"] != cover_item["sha256"]:
             raise ValueError(f"item {idx} does not place X highlight {cover_id} as cover")
     return True
 
@@ -207,8 +236,11 @@ def build_session_plans(
                 continue
             max_photos = rules.RULES[platform]["photo_max"]
             custom = session_captions.get(alias, {}) if isinstance(session_captions, dict) else {}
-            chosen_ids = custom.get("media_ids")
-            selected = ordered_manifest_items(manifest, max_photos, chosen_ids=chosen_ids)
+            try:
+                fmt, selected = choose_media(manifest,platform,custom)
+            except (ValueError,KeyError) as exc:
+                backlog.append({"profile_alias":alias,"reason":str(exc)})
+                continue
             media = build_media_entries(selected)
             if queue_path:
                 found = queue_conflicts(queue_path, iid, media)
@@ -216,7 +248,6 @@ def build_session_plans(
                     conflicts.append({"profile_alias": alias, "conflicts": found})
                     backlog.append({"profile_alias":alias,"reason":"MEDIA_ALREADY_RESERVED"})
                     continue
-            fmt = "photo" if len(media) == 1 else "carousel"
             title = custom.get("title")
             caption_text = custom.get("caption") or f"TODO: escrever legenda editorial para {alias} ({session_id})."
             items.append(
