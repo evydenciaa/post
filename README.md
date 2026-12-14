@@ -58,3 +58,7 @@ O comando prepara manifest, cópias JPEG e prancha local. Imagens já adequadas 
 
 ## V5 — operação intensiva de Natal
 Leia docs/operations-v5.md. O calendário usa janelas amplas e prioridade por dia, com metas por perfil (IG 10, FB 6, TT 4, Pinterest 5; não são limites oficiais). Planos anteriores ocupam horários; não são sobrescritos. session_plan.py devolve ALREADY_PLANNED, DUPLICATE_INPUT, IMPORT_BLOCKED ou BACKLOG quando aplicável. Se faltarem legendas, o plano fica para revisão; não aprovar TODO. Edite apenas rascunhos não aprovados, revalide e gere nova fingerprint. Para vídeo, o importador aceita MP4 H.264/AAC e usa FFmpeg/FFprobe; informe format=video e video_id no JSON editorial por perfil, quando apropriado. Não misture foto e vídeo no carrossel local. Não enviar antes da aprovação.
+
+## V6 — auditoria por mês
+python tools/discover_sessions.py --root "L:\NATAL\DEZEMBRO"
+Depois sincronize histórico por conta com instagram_sync.py, conforme docs/month-audit.md, e execute audit_month.py. session_plan.py --root exige auditoria visual completa por destino. Fotos e dados de clientes permanecem em workspace ignorado pelo Git. Não há autenticação automática da Meta nem integração histórica completa de TikTok/Facebook/Pinterest nesta versão.

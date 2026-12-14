@@ -12,6 +12,8 @@ import import_session as imp
 import platform_rules as rules
 import post
 import publish_queue as pq
+import visual_history as vh
+import discover_sessions as ds
 
 
 def read_json(path):
@@ -172,6 +174,7 @@ def build_session_plans(
     root=None,
     now=None,
     consent_confirmed=True,
+    require_visual_audit=False,
 ):
     """Import each BAIXA/post folder as an independent session and allocate staggered slots."""
     root = Path(root or post.ROOT).resolve()
@@ -248,6 +251,12 @@ def build_session_plans(
             platform = plat_by_id[iid]
             if iid in planned_accounts:
                 continue
+            if require_visual_audit:
+                with vh.connect(root/'workspace/state/visual-index.sqlite3') as visual_db:
+                    audit_status=vh.state(visual_db,scope,iid,session_id,signature,now)
+                if audit_status!='NOT_FOUND_COMPLETE_SCAN':
+                    backlog.append({'profile_alias':alias,'reason':audit_status})
+                    continue
             avail = slots_by_alias[alias]
             if used_slots[alias] >= len(avail):
                 backlog.append({"profile_alias":alias,"reason":"NO_SLOT"})
@@ -275,6 +284,7 @@ def build_session_plans(
                     "format": fmt,
                     "scheduled_at": avail[used_slots[alias]],
                     "campaign": "natal-2026",
+                    "require_visual_audit": require_visual_audit,
                     "session_id": session_id,
                     "session_signature": signature,
                     "cover_sha256": next((x["sha256"] for x in manifest["items"] if x["image_id"]==manifest.get("cover_image_id")),None),
@@ -324,7 +334,10 @@ def build_session_plans(
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--folders", nargs="+", required=True, help="one or more explicit BAIXA/post folders")
+    source=p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--folders",nargs="+",help="explicit BAIXA/post folders")
+    source.add_argument("--root",help="absolute month/day/session root; audit required")
+    p.add_argument("--require-visual-audit",action="store_true")
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
     p.add_argument("--accounts", default="workspace/state/accounts.json")
@@ -342,7 +355,7 @@ def main():
         prefs = read_json(args.preferences) if args.preferences else None
         captions = read_json(args.captions) if args.captions else None
         results = build_session_plans(
-            args.folders,
+            [x['folder'] for x in ds.discover(args.root)['folders']] if args.root else args.folders,
             date.fromisoformat(args.start),
             date.fromisoformat(args.end),
             read_json(args.accounts),
@@ -354,6 +367,7 @@ def main():
             schemas=schemas,
             queue_path=args.queue,
             consent_confirmed=not args.unconfirmed,
+            require_visual_audit=bool(args.root or args.require_visual_audit),
         )
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return 0
