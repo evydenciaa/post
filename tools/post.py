@@ -35,6 +35,8 @@ def inventory():
     tmp.replace(dest)
     print(json.dumps({"count":len(rows),"unique":len({r["sha256"] for r in rows}),"output":str(dest)},ensure_ascii=False))
 def aware(s):
+    if isinstance(s, str) and s.endswith("Z"):
+        s = s[:-1] + "+00:00"
     d = datetime.fromisoformat(s)
     if d.utcoffset() is None: raise ValueError("offset required")
     return d
