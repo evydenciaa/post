@@ -1,0 +1,2 @@
+# Marca
+Estúdio Evydência — Tijucas/SC. Português brasileiro, comunicação humana, familiar e profissional. Priorize fotos reais, conexão emocional, qualidade e CTA claro. Não altere rostos nem invente depoimentos. Preços, ofertas, links, prazos, disponibilidade e alegações de autoridade exigem confirmação atual do gestor. Não use dados pessoais de clientes. Perfis e links operacionais devem ser confirmados localmente.
