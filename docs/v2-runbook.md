@@ -1,0 +1,27 @@
+# Runbook V2
+## Planejar
+1. Autenticação CLI e/ou MCP. Descubra integrações habilitadas e settings atuais. Use CLI para mídia local. Não exponha IDs privados ou credenciais.
+2. Inventário: python tools/post.py inventory. Use lotes pequenos para análise visual, sem mover originais. Consentimento precisa de fonte do gestor.
+3. Consulte posts:list no período e histórico relevante; campaign_calendar.py gera apenas horários candidatos. Preencha plano com um item por perfil, formato, legenda, mídia ordenada e settings.
+4. fingerprint: python tools/queue.py fingerprint PLANO. Apresente digest e prévia. Após aprovação explícita, grave approved_by, approved_at (offset) e approval_digest no JSON. Um digest não autentica identidade; apenas vincula conteúdo aprovado.
+## Executar
+5. Revalidar esquema oficial, permissões, conflito remoto e hashes. Enviar/reusar mídia autorizada via CLI; path deve vir do retorno ou media:list, confirmar media:status quando aplicável.
+6. reserve PLANO INDICE. Se houver reserva prévia ou colisão, não criar. Só após resultado positivo execute criação remota via um transporte. A reserva é durável e não expira automaticamente. Para lotes, reserve e execute um item por vez.
+7. Após chamada, consulte posts:list e confronte ID, perfil, data UTC, legenda e estado; mark CHAVE QUEUE --remote-id ID (ou DRAFT/PUBLISHED/ERROR). Se retorno ambíguo, mark CHAVE UNKNOWN. Se crash antes de mark, RESERVED também é incerto. Nunca repetir automaticamente, mesmo após ERROR.
+8. mark serve para registrar evidência verificada pelo operador; não consulta a API nem comprova sozinho o estado. Se nenhum resultado inequívoco, mantenha UNKNOWN e informe gestor. Não apague fila para contornar bloqueio.
+## Regras oficiais
+- OAuth no MCP e CLI; auth:status antes de uso.
+- integrations:settings ID antes de cada agendamento; no MCP integrationSchema antes de cada chamada de scheduling. Schema é dinâmico.
+- Instagram: post_type post/story, exige mídia. Story com uma imagem. Carrossel usa post; vídeo depende do formato e regras atuais. Confirmar rótulo de IA se texto/mídia gerados por IA.
+- Facebook: post/story; stories podem virar várias publicações; confirmar rótulo IA se aplicável.
+- TikTok: DIRECT_POST publica; UPLOAD entrega à caixa do app para finalização, não é publicação. Consulte settings por conta e não force campos não aplicáveis.
+- Pinterest: board numérico descoberto, mídia obrigatória; vídeo exige capa. Validar regras atuais.
+- CLI posts:create -t schedule; MCP type schedule; datas UTC. Não confundir QUEUE com PUBLISHED.
+## Limites V2
+Banco local SQLite não fornece idempotência do fornecedor, nem coordenação entre computadores. Reserva bloqueia a mesma mídia exata no mesmo perfil inclusive em lotes futuros; exceção exige procedimento de manutenção revisado, não remoção casual. Não há publicação automática, upload automatizado pelo Python ou reconciliação automática. A execução é pelo Codex via ferramentas oficiais.
+## Fontes
+https://developers.openai.com/codex/skills
+https://developers.openai.com/codex/guides/agents-md
+https://developers.openai.com/codex/mcp
+https://ihateposting.com/ai-agents/codex
+https://github.com/iHatePostingOrg/iHatePosting-Agent/blob/main/SKILL.md

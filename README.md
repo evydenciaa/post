@@ -19,3 +19,13 @@ Central local de publicação com Codex + iHatePosting. Não é um servidor, nem
 
 Leia AGENTS.md, docs/workflow.md e templates/plan.example.json.
 **Repositório público:** nunca versionar mídias de clientes, legendas privadas, IDs de contas, logs, tokens ou workspace. Git não é armazenamento de fotos. Aprovação explícita por lote é necessária antes de upload ou postagem. O iHatePosting executa a fila remota; nenhum cron de publicação neste projeto.
+
+## V2 — calendário e fila persistente
+- `python tools/queue.py fingerprint workspace/plans/lote.json` — fingerprint dos itens exatos a aprovar.
+- `python tools/queue.py reserve workspace/plans/lote.json 0` — reserva transacional do item índice zero após aprovação; não envia.
+- `python tools/queue.py mark CHAVE UNKNOWN` — registra retorno ambíguo.
+- `python tools/queue.py mark CHAVE QUEUE --remote-id ID` — registre somente após conferência remota.
+- `python tools/queue.py status` — fila local.
+- `python tools/campaign_calendar.py --start 2026-12-14 --end 2026-12-20` — sugestões de horários BRT; não agenda.
+- `python -m unittest discover -s tests -v` — testes offline.
+A fila SQLite não substitui consultas remotas e não é sincronizada entre computadores. Use uma estação local por operação. Em caso de erro ou timeout, pare e reconcilie; não há retry automático. Leia docs/v2-runbook.md.
