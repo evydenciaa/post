@@ -1,4 +1,4 @@
-import io,json,sys,tempfile,unittest
+import io,json,sys,tempfile,unittest,shutil,subprocess
 from pathlib import Path
 from PIL import Image,ImageCms
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
@@ -77,6 +77,19 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(manifest["recommended_order"],["F01","F02","F03"])
         self.assertEqual([(x["image_id"],x["highlight_hint"]) for x in manifest["items"]],[("F01",True),("F02",False),("F03",False)])
         self.assertNotIn("xIMG_003",json.dumps(manifest))
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg required")
+    def test_real_video_remux(self):
+        source=self.folder/"clip.mp4"
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i","color=c=red:s=320x240:r=25","-t","1","-c:v","libx264","-pix_fmt","yuv420p",str(source)],check=True,capture_output=True)
+        original=source.read_bytes()
+        result=s.prepare(self.folder,self.root)
+        manifest=json.loads((self.root/result["manifest"]).read_text())
+        self.assertEqual((result["count"],result["warnings"]),(1,0))
+        item=manifest["items"][0]
+        self.assertEqual(item["media_type"],"video")
+        self.assertEqual((item["width"],item["height"]),(320,240))
+        self.assertEqual(source.read_bytes(),original)
+        self.assertFalse(item["reencoded"])
     def test_reject_wrong_folder(self):
         with self.assertRaises(ValueError):s.prepare(self.folder.parent,self.root)
 if __name__=="__main__": unittest.main()

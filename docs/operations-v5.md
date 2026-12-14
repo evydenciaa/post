@@ -14,3 +14,5 @@ JSON editorial por sessão e alias: {"0":{"estudio-ig":{"caption":"Legenda final
 - https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post
 - https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/content_publishing_limit/
 - https://developers.pinterest.com/docs/work-with-organic-content-and-users/create-boards-and-pins/
+
+Teste sintético de vídeo MP4 no CI (sem fotos/vídeos de clientes), teste de capacidade em 13 contas e teste de backlog. O estado de reserva da pasta também é consultado no planejamento. Planos existentes continuam exigindo revisão de agenda, legenda e autorização; ALREADY_PLANNED significa que existe um plano/reserva, não que a publicação ocorreu.

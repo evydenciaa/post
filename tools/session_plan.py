@@ -123,6 +123,20 @@ def queue_conflicts(queue_path, integration_id, media_entries):
         db.close()
 
 
+def claimed_accounts(queue_path, scope, identities):
+    if not queue_path or not Path(queue_path).is_file():
+        return set()
+    db=sqlite3.connect(Path(queue_path).resolve().as_uri()+"?mode=ro",uri=True)
+    try:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_claims'").fetchone():
+            return set()
+        result=set()
+        for identity in identities:
+            result.update(row[0] for row in db.execute("SELECT account FROM session_claims WHERE scope=? AND identity=?",(scope,identity)))
+        return result
+    finally:
+        db.close()
+
 def verify_x_cover(plan, manifest):
     """Ensure every item uses the X-marked highlight photo as cover when present."""
     cover_id = manifest.get("cover_image_id")
@@ -175,6 +189,8 @@ def build_session_plans(
         old = read_json(path)
         if not isinstance(old.get("items"), list):
             raise ValueError("invalid existing plan; review before planning")
+        if old.get("workspace_scope") != scope:
+            continue
         previous.append((path, old))
         for item in old["items"]:
             busy_extra.setdefault(item["integration_id"], []).append(post.aware(item["scheduled_at"]).astimezone(zone))
@@ -215,8 +231,10 @@ def build_session_plans(
             continue
         matching = [(path,old) for path,old in previous if old.get("session_id")==session_id or old.get("session_signature")==signature]
         planned_accounts = {item["integration_id"] for _,old in matching for item in old["items"]}
+        claimed = claimed_accounts(queue_path,scope,(session_id,signature))
+        planned_accounts.update(claimed)
         if set(accounts.values()) <= planned_accounts:
-            outputs.append({"session_id":session_id,"status":"ALREADY_PLANNED","plan_paths":[path.relative_to(root).as_posix() for path,_ in matching],"lint_ok":False,"coverage_ok":True,"queue_conflicts":[]})
+            outputs.append({"session_id":session_id,"status":"ALREADY_PLANNED","claimed_count":len(claimed),"plan_paths":[path.relative_to(root).as_posix() for path,_ in matching],"lint_ok":False,"coverage_ok":True,"queue_conflicts":[]})
             continue
         session_captions = {}
         if isinstance(captions, dict):
@@ -234,7 +252,6 @@ def build_session_plans(
             if used_slots[alias] >= len(avail):
                 backlog.append({"profile_alias":alias,"reason":"NO_SLOT"})
                 continue
-            max_photos = rules.RULES[platform]["photo_max"]
             custom = session_captions.get(alias, {}) if isinstance(session_captions, dict) else {}
             try:
                 fmt, selected = choose_media(manifest,platform,custom)
@@ -260,6 +277,7 @@ def build_session_plans(
                     "campaign": "natal-2026",
                     "session_id": session_id,
                     "session_signature": signature,
+                    "cover_sha256": next((x["sha256"] for x in manifest["items"] if x["image_id"]==manifest.get("cover_image_id")),None),
                     "caption": caption_text,
                     "settings": build_settings(platform, studio_defaults, title=title),
                     "media": media,

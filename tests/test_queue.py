@@ -146,6 +146,19 @@ class QueueTests(unittest.TestCase):
         self.assertTrue(all(abs(datetime.fromisoformat(r["local"]) - reserved_dt) >= timedelta(minutes=30) for r in rows))
         self.assertGreaterEqual(len(rows), 8)
         self.assertLessEqual(len(rows), 10)
+    def test_full_13_profile_capacity(self):
+        cfg=json.loads((ROOT/"config/campaigns/natal-2026.json").read_text())
+        integrations=[]
+        accounts={}
+        for platform,count in (("instagram",6),("facebook",5),("tiktok",1),("pinterest",1)):
+            for i in range(count):
+                key=f"{platform}-{i}"
+                accounts[key]=key
+                integrations.append({"id":key,"platform":platform,"disabled":False})
+        day=date(2026,12,15)
+        rows=cal.assign_profiles(cfg,day,day,accounts,{"posts":[]},integrations,now=datetime(2026,12,15,3,tzinfo=timezone.utc))
+        self.assertEqual(len(rows),99)
+        self.assertEqual(len({r["profile_alias"] for r in rows}),13)
     def test_session_claim_blocks_different_photo(self):
         self.plan["session_id"]="session-test"
         self.plan["approval_digest"]=q.fingerprint(self.plan)

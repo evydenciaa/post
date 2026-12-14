@@ -157,6 +157,14 @@ class SessionPlanTests(unittest.TestCase):
         self.assertEqual(plan.read_bytes(),before)
         self.assertFalse(first[0]["lint_ok"]) # missing captions are not publishable
 
+    def test_duplicate_input_and_backlog(self):
+        first=self.make_folder("One",[("X1.jpg",(2,4,6))])
+        second=self.make_folder("Two",[("X1.jpg",(3,5,7))])
+        prefs={alias:{"max_posts_per_day":1} for alias in self.accounts}
+        results=sp.build_session_plans([first,first,second],date(2026,12,14),date(2026,12,14),self.accounts,{"posts":[]},self.integrations,self.defaults,preferences=prefs,root=self.root,now=datetime(2026,12,14,12,tzinfo=timezone.utc))
+        self.assertEqual(results[1]["status"],"DUPLICATE_INPUT")
+        self.assertEqual(results[2]["status"],"BACKLOG")
+        self.assertEqual(len(results[2]["backlog"]),4)
     def test_choose_video_and_photo(self):
         manifest={"cover_image_id":"F01","items":[{"image_id":"F01","media_type":"photo","highlight_hint":True},{"image_id":"F02","media_type":"photo"},{"image_id":"F03","media_type":"video"}]}
         self.assertEqual(sp.choose_media(manifest,"instagram",{})[0],"carousel")

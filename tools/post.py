@@ -76,6 +76,17 @@ def validate(plan, now=None, schemas=None):
         if slot in slots: raise ValueError("duplicate account/time")
         slots.add(slot)
         if not item.get("media"): raise ValueError("missing media")
+        if item.get("session_id") and item["session_id"] != plan.get("session_id"):
+            raise ValueError("session identity mismatch")
+        if item.get("session_signature") and item["session_signature"] != plan.get("session_signature"):
+            raise ValueError("session signature mismatch")
+        cover=item.get("cover_sha256")
+        if cover:
+            video=item["format"] in ("video","reel")
+            if not video or item["platform"]=="pinterest":
+                position=1 if video else 0
+                if len(item["media"])<=position or item["media"][position]["sha256"]!=cover:
+                    raise ValueError("X cover must remain in approved position")
         seen_media=set()
         for m in item["media"]:
             if not isinstance(m.get("path"),str) or "\\" in m["path"]: raise ValueError("use forward slashes in media path")
