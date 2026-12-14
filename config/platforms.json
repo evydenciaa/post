@@ -1,6 +1,7 @@
 {
   "verified_on": "2026-12-14",
   "note": "Limites de texto do schema MCP consultado. Quantidades editoriais conservadoras; regras por conta devem ser consultadas antes do envio.",
+  "ai_label_allowed": false,
   "platforms": {
     "instagram": {
       "caption_max": 2200,
@@ -13,7 +14,11 @@
         "video",
         "reel",
         "story"
-      ]
+      ],
+      "default_settings": {
+        "post_type": "post",
+        "made_with_ai": false
+      }
     },
     "facebook": {
       "caption_max": 63206,
@@ -25,7 +30,11 @@
         "carousel",
         "video",
         "story"
-      ]
+      ],
+      "default_settings": {
+        "post_type": "post",
+        "made_with_ai": false
+      }
     },
     "tiktok": {
       "caption_max": 2000,
@@ -37,7 +46,17 @@
         "photo",
         "carousel",
         "video"
-      ]
+      ],
+      "default_settings": {
+        "content_posting_method": "DIRECT_POST",
+        "privacy_level": "PUBLIC_TO_EVERYONE",
+        "duet": false,
+        "stitch": false,
+        "comment": true,
+        "autoAddMusic": "no",
+        "brand_content_toggle": false,
+        "brand_organic_toggle": false
+      }
     },
     "pinterest": {
       "caption_max": 500,

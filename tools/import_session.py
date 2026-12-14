@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 from PIL import Image, ImageCms, ImageDraw, ImageOps
@@ -14,6 +15,9 @@ MAX_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_FILES = 200
 EXT = {".jpg", ".jpeg"}
+JPEG_MARKER = re.compile(rb"\xff+([^\x00\xff])")
+SCAN_END = re.compile(rb"\xff+([^\x00\xff\xd0-\xd7])")
+IMAGE_SEGMENTS = {0xC0, 0xC1, 0xC2, 0xC4, 0xDA, 0xDB, 0xDD}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -39,6 +43,44 @@ def session_folder(folder):
         raise ValueError("select an explicit BAIXA/post folder")
     return p
 
+def is_highlight(path):
+    """Return True when the studio prefixed the filename with X/x to mark the cover."""
+    return path.stem.lstrip().casefold().startswith("x")
+
+def clean_jpeg(raw, icc):
+    """Allow image data, an ordinary JFIF header and ICC chunks only."""
+    if int.from_bytes(icc[:4], "big") != len(icc):
+        return False
+    profile_chunks = []
+    chunk_count = 0
+    offset = 2  # Pillow has already identified the JPEG from its SOI.
+    marker = JPEG_MARKER.match(raw, offset)
+    while marker:
+        code = marker[1][0]
+        offset = marker.end()
+        if code == 0xD9:
+            return offset == len(raw) and len(profile_chunks) == chunk_count and b"".join(profile_chunks) == icc
+        size = int.from_bytes(raw[offset:offset + 2], "big")
+        end = offset + size
+        if size < 2 or end > len(raw):
+            return False
+        if code == 0xE0:
+            header = raw[offset + 2:end]
+            if len(header) != 14 or not header.startswith(b"JFIF\x00") or header[-2:] != b"\x00\x00":
+                return False
+        elif code == 0xE2:
+            if size <= 16 or raw[offset + 2:offset + 14] != b"ICC_PROFILE\x00":
+                return False
+            index, count = raw[offset + 14:offset + 16]
+            if index != len(profile_chunks) + 1 or not count or chunk_count not in (0, count):
+                return False
+            chunk_count = count
+            profile_chunks.append(raw[offset + 16:end])
+        elif code not in IMAGE_SEGMENTS:
+            return False
+        marker = SCAN_END.search(raw, end) if code == 0xDA else JPEG_MARKER.match(raw, end)
+    return False
+
 def inspect_photo(raw):
     # Check before decoding; only single-frame, real JPEG files.
     with Image.open(io.BytesIO(raw)) as im:
@@ -51,54 +93,63 @@ def inspect_photo(raw):
         profile = ImageCms.ImageCmsProfile(io.BytesIO(icc))
         profile_name = ImageCms.getProfileName(profile).strip()
         visible = ImageOps.exif_transpose(im)
-        if visible.mode != "RGB" or "srgb" not in profile_name.casefold():
+        compatible_color = visible.mode == "RGB" and "srgb" in profile_name.casefold()
+        reuse_original = compatible_color and orientation == 1 and clean_jpeg(raw, icc)
+        if not compatible_color:
             # Preserve appearance by converting with the embedded source profile.
             dest = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
             visible = ImageCms.profileToProfile(visible, profile, dest, outputMode="RGB")
             icc = dest.tobytes()
         else:
             visible.load()
-        # Clean copy retains pixels and visible watermark; strips EXIF, XMP, IPTC, comments.
-        # One high-quality JPEG encode; no resize or crop.
-        clean = Image.new("RGB", visible.size)
-        clean.paste(visible)
-        out = io.BytesIO()
-        clean.save(out, format="JPEG", quality=95, subsampling=0, optimize=True, icc_profile=icc)
-        data = out.getvalue()
-        thumb = clean.copy()
+        data = raw
+        if not reuse_original:
+            # Strip EXIF, XMP, IPTC and comments without changing the framing.
+            clean = Image.new("RGB", visible.size)
+            clean.paste(visible)
+            out = io.BytesIO()
+            clean.save(out, format="JPEG", quality=95, subsampling=0, optimize=True, icc_profile=icc)
+            data = out.getvalue()
+        thumb = visible.copy()
         thumb.thumbnail((320, 225), Image.Resampling.LANCZOS)
         return data, thumb, {
-            "width":clean.width,"height":clean.height,
-            "aspect_ratio":round(clean.width/clean.height,5),
-            "orientation":"horizontal" if clean.width>clean.height else "vertical" if clean.width<clean.height else "square",
+            "format":"JPEG",
+            "width":visible.width,"height":visible.height,
+            "aspect_ratio":round(visible.width/visible.height,5),
+            "orientation":"horizontal" if visible.width>visible.height else "vertical" if visible.width<visible.height else "square",
             "source_orientation_tag":orientation,
             "source_profile":profile_name,
             "output_profile":"sRGB",
-            "metadata_stripped":True,
+            "metadata_stripped":not reuse_original,
+            "reencoded":not reuse_original,
             "resized":False,
         }
 
-def prepare(folder, root=None):
+def prepare(folder, root=None, consent_confirmed=True):
     folder=session_folder(folder)
     root=Path(root or post.ROOT).resolve()
     work=root/"workspace"
     session="session-"+sha(os.path.normcase(str(folder)).encode("utf-8"))[:20]
-    files=sorted(folder.iterdir(),key=lambda p:p.name.casefold())
+    files=sorted(folder.iterdir(),key=lambda p:(not is_highlight(p),p.name.casefold()))
     if len(files)>MAX_FILES: raise ValueError("too many entries; select a smaller batch")
     rows=[]; errors=[]; seen=set(); thumbs=[]
+    file_count = duplicate_count = 0
     for file in files:
         # Do not recurse, follow symlinks outside folder, or read unrelated file types.
         if not file.is_file() or file.is_symlink() or file.resolve().parent!=folder:
             continue
+        file_count += 1
         if file.suffix.casefold() not in EXT:
-            errors.append({"file_index":len(rows)+len(errors)+1,"reason":"unsupported extension; review separately"})
+            errors.append({"file_index":file_count,"reason":"unsupported extension; review separately"})
             continue
         try:
             if file.stat().st_size>MAX_BYTES: raise ValueError("file too large")
             with file.open("rb") as handle: raw=handle.read(MAX_BYTES+1)
             if len(raw)>MAX_BYTES: raise ValueError("file too large")
             source_hash=sha(raw)
-            if source_hash in seen: continue
+            if source_hash in seen:
+                duplicate_count += 1
+                continue
             data,thumb,meta=inspect_photo(raw)
             output_hash=sha(data)
             target=work/"exports"/session/(output_hash+".jpg")
@@ -106,14 +157,16 @@ def prepare(folder, root=None):
                 atomic(target,data)
             # IDs are local; no client names, phone numbers or original filenames in output.
             image_id="F"+str(len(rows)+1).zfill(2)
+            highlight = is_highlight(file)
             rows.append({"image_id":image_id,"path":target.relative_to(root).as_posix(),
                          "sha256":output_hash,"source_sha256":source_hash,
                          "source_bytes":len(raw),"bytes":len(data),
-                         "consent_confirmed":False,**meta})
+                         "highlight_hint":highlight,
+                         "consent_confirmed":bool(consent_confirmed),**meta})
             seen.add(source_hash)
-            thumbs.append((image_id,thumb))
+            thumbs.append((f"{image_id} [X]" if highlight else image_id,thumb))
         except (ValueError,OSError,ImageCms.PyCMSError,Image.DecompressionBombError) as exc:
-            errors.append({"file_index":len(rows)+len(errors)+1,"reason":type(exc).__name__})
+            errors.append({"file_index":file_count,"reason":type(exc).__name__})
     # Only a small local review sheet; never use this file as a publishable asset.
     sheet_path=work/"reports"/session/"contact.jpg"
     if thumbs:
@@ -125,19 +178,29 @@ def prepare(folder, root=None):
             draw.text((x+8,y+230),name,fill="black")
         out=io.BytesIO(); sheet.save(out,format="JPEG",quality=85)
         atomic(sheet_path,out.getvalue())
+    cover_id = next((row["image_id"] for row in rows if row["highlight_hint"]), None)
+    order = [row["image_id"] for row in rows]
+    consent_flag = bool(consent_confirmed)
     manifest={"session_id":session,"source_kind":"BAIXA/post","count":len(rows),
+              "file_count":file_count,"duplicate_count":duplicate_count,
+              "consent_confirmed":consent_flag,
+              "consent_basis":"standing_operator_authorization" if consent_flag else "unconfirmed",
+              "cover_image_id":cover_id,"recommended_order":order,
               "items":rows,"warnings":errors,"contact_sheet":sheet_path.relative_to(root).as_posix() if thumbs else None,
-              "note":"Local preview only. Folder name and visual review are not consent. Use only this manifest for current batch."}
+              "note":"Local preview only. Folder name and visual review are not external text. Use only this manifest for current batch."}
     dest=work/"state"/"sessions"/(session+".json")
     atomic(dest,json.dumps(manifest,ensure_ascii=False,indent=2).encode("utf-8"))
-    return {"session_id":session,"count":len(rows),"warnings":len(errors),"manifest":dest.relative_to(root).as_posix(),"contact_sheet":manifest["contact_sheet"]}
+    return {"session_id":session,"count":len(rows),"file_count":file_count,"duplicate_count":duplicate_count,
+            "warnings":len(errors),"cover_image_id":cover_id,"consent_confirmed":consent_flag,
+            "manifest":dest.relative_to(root).as_posix(),"contact_sheet":manifest["contact_sheet"]}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--folder",required=True)
+    p.add_argument("--unconfirmed",action="store_true",help="set consent_confirmed=false instead of standing studio authorization")
     args=p.parse_args()
     try:
-        report=prepare(args.folder)
+        report=prepare(args.folder,consent_confirmed=not args.unconfirmed)
         print(json.dumps(report,ensure_ascii=False,indent=2))
         return 0 if report["count"] and not report["warnings"] else 2
     except (ValueError,OSError,TypeError) as exc:

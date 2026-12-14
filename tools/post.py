@@ -1,5 +1,5 @@
 """Local-only publishing helpers. Never calls a publishing API."""
-import argparse, hashlib, json, shutil, subprocess, sys
+import argparse, hashlib, json, re, shutil, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from platform_rules import validate_item
@@ -38,14 +38,32 @@ def aware(s):
     d = datetime.fromisoformat(s)
     if d.utcoffset() is None: raise ValueError("offset required")
     return d
-def validate(plan, now=None):
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+def item_key(item):
+    dt = aware(item["scheduled_at"]).astimezone(timezone.utc).isoformat()
+    hashes = [m["sha256"] for m in item["media"]]
+    return hashlib.sha256(canonical([item["integration_id"], hashes, item["caption"], dt, item["format"], item["settings"]]).encode("utf-8")).hexdigest()
+
+def media_hashes(media):
+    exported = media["sha256"]
+    if "source_sha256" not in media:
+        return [exported]
+    source = media["source_sha256"]
+    if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{64}", source):
+        raise ValueError("invalid source SHA256")
+    return [exported, source] if source != exported else [exported]
+
+def validate(plan, now=None, schemas=None):
     now = now or datetime.now(timezone.utc)
     if not plan.get("approved_by"): raise ValueError("approval missing")
     if aware(plan["approved_at"]) > now: raise ValueError("approval in future")
     if not isinstance(plan.get("items"),list) or not plan["items"]: raise ValueError("empty plan")
     slots=set(); keys=set()
     for item in plan["items"]:
-        validate_item(item)
+        validate_item(item, schemas)
         account=item["integration_id"]
         if not isinstance(account,str) or not account.strip() or account=="REPLACE": raise ValueError("invalid account")
         if not item.get("caption","").strip() or not item.get("format","").strip(): raise ValueError("caption/format missing")
@@ -56,17 +74,18 @@ def validate(plan, now=None):
         if slot in slots: raise ValueError("duplicate account/time")
         slots.add(slot)
         if not item.get("media"): raise ValueError("missing media")
-        hashes=[]
+        seen_media=set()
         for m in item["media"]:
+            if not isinstance(m.get("path"),str) or "\\" in m["path"]: raise ValueError("use forward slashes in media path")
             p=(ROOT/m["path"]).resolve()
             if not any(p.is_relative_to((WORK/x).resolve()) for x in ("inbox","exports")) or not p.is_file() or p.suffix.lower() not in EXT: raise ValueError("invalid media path")
             if m.get("consent_confirmed") is not True: raise ValueError("consent missing")
             sha=digest(p)
             if sha!=m["sha256"]: raise ValueError("media changed")
-            if sha in hashes: raise ValueError("duplicate media within item")
-            hashes.append(sha)
-        canonical=json.dumps([account,hashes,item["caption"],dt.astimezone(timezone.utc).isoformat(),item["format"],item["settings"]],sort_keys=True,ensure_ascii=False)
-        key=hashlib.sha256(canonical.encode()).hexdigest()
+            identities = media_hashes(m)
+            if seen_media.intersection(identities): raise ValueError("duplicate media within item")
+            seen_media.update(identities)
+        key=item_key(item)
         if key in keys: raise ValueError("duplicate post")
         keys.add(key)
     return sorted(keys)
@@ -74,6 +93,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("command",choices=["init","doctor","inventory","validate"])
     parser.add_argument("plan",nargs="?")
+    parser.add_argument("--schemas",help="optional live platform schemas JSON")
     args=parser.parse_args()
     if args.command=="init": init()
     elif args.command=="doctor": print(json.dumps({x:bool(shutil.which(x)) for x in ("node","npm","codex","ihateposting","ffmpeg","ffprobe")}))
@@ -81,7 +101,8 @@ def main():
     else:
         if not args.plan: parser.error("plan required")
         try:
-            keys=validate(json.loads(Path(args.plan).read_text(encoding="utf-8-sig")))
+            schemas=json.loads(Path(args.schemas).read_text(encoding="utf-8-sig")) if args.schemas else None
+            keys=validate(json.loads(Path(args.plan).read_text(encoding="utf-8-sig")),schemas=schemas)
             print(json.dumps({"valid":True,"keys":keys,"note":"local validation only; verify approval and remote state"}))
         except (ValueError,KeyError,TypeError,OSError,AttributeError) as e:
             print("INVALID:",e,file=sys.stderr); return 1

@@ -22,7 +22,7 @@ Metas e tetos de quantidade locais são decisões editoriais, não limites ofici
 1. Exportar lista atual de integrações para workspace/state/integrations.json (array ou {"output":[...]}, objetos id, platform, disabled).
 2. Gerar plano de campanha com todos os habilitados. python tools/platform_rules.py coverage PLANO SNAPSHOT. Reporta faltantes, desconhecidos, desabilitados e plataforma divergente. Rodar no plano de campanha completo, não em lote parcial.
 3. python tools/platform_rules.py lint PLANO. Pode rodar antes da aprovação; não consulta API nem prova codec. Validação de fila chama o mesmo lint por item.
-4. integrations:settings ID antes de agendar; MCP integrationSchema antes de scheduling. Conferir permissões, limites de arquivo, rótulos IA e parâmetros aplicáveis por tipo. Reaprovar se conteúdo mudar.
+4. integrations:settings ID antes de agendar; MCP integrationSchema antes de scheduling. Conferir permissões, limites de arquivo e parâmetros aplicáveis por tipo (mantendo sempre `made_with_ai: false` no estúdio). Reaprovar se conteúdo mudar.
 
 ## Fontes
 - https://github.com/iHatePostingOrg/iHatePosting-Agent/blob/main/SKILL.md

@@ -9,7 +9,7 @@ Leia apenas a skill pertinente e docs/workflow.md quando necessário. Use skill 
 ## Regras invariáveis
 - Não publicar nem enviar arquivos ao serviço sem aprovação explícita do lote, mídia, conta, legenda, formato e horário. Aprovação do plano não autoriza mudanças posteriores.
 - Descobrir IDs e configurações da conta via integrations:list e integrations:settings; nunca adivinhar.
-- Preservar originais e rostos; somente mídia com autorização de divulgação, inclusive de responsáveis por menores quando aplicável. Não publicar dados pessoais.
+- Preservar originais e rostos; publicar apenas fotos/pastas enviadas pelo gestor (que já possuem autorização permanente dos responsáveis) e nunca publicar dados pessoais. Rótulo de IA (`made_with_ai`) deve permanecer sempre desligado (`false`).
 - Priorizar CLI para upload local; reutilizar path remoto confirmado; nunca usar caminho local como mídia remota. MCP para consultas e operações suportadas, sem duplicar a mesma ação pelo CLI.
 - Registrar tentativa antes da chamada remota, guardar ID/estado retornado; timeout = UNKNOWN, reconciliar em posts:list antes de repetir. Não presumir sucesso por HTTP ou saída zero. Uma sessão publicadora por vez; não automatizar retries de escrita.
 - Repositório público: workspace e credenciais ficam fora do Git. Não imprimir tokens nem autenticação. Não executar git add -f para mídias.
@@ -28,7 +28,7 @@ Leia apenas a skill pertinente e docs/workflow.md quando necessário. Use skill 
 - Inclua platform em cada item do plano. Rode python tools/platform_rules.py lint PLANO antes da aprovação, e python tools/platform_rules.py coverage PLANO SNAPSHOT para conferir todos os canais habilitados. O validador de publicação também aplica as regras locais. Consulte schema/integração de cada conta antes da criação; o menor limite aplicável prevalece.
 
 ## V4 — fluxo real de fotos
-- Quando o gestor indicar uma pasta BAIXA/post, use tools/import_session.py --folder com caminho exato entre aspas. Nunca percorra outras sessões sem solicitação. Leia docs/photo-sessions.md e skill evydencia-media.
-- Trate uma pasta post como uma sessão; não misture famílias, não interpretar prefixos de nomes como ordem. Use manifest atual e contact sheet local; não exponha caminhos com nome/telefone.
+- Quando o gestor indicar uma ou mais pastas `BAIXA/post`, use `tools/import_session.py --folder` (ou `tools/session_plan.py --folders` para sequências) com caminho exato entre aspas. Nunca percorra pastas não solicitadas. Leia `docs/photo-sessions.md` e skill `evydencia-media`.
+- Trate cada pasta `post` como uma sessão separada; nunca misture famílias. Quando houver arquivo com prefixo `X`/`x`, ele é ordenado primeiro (`F01 [X]`) e vai sempre como capa (`media[0]`) em todos os perfis; não exponha nomes originais, caminhos com nome ou telefone.
 - Padrão auditado: JPEG sRGB horizontal 2500x1786. Preserve proporção e marca d'água; não impor 4:5. Legenda depende de análise visual de Natal/Ano Novo, não nome da pasta.
-- A seleção em post não é autorização de divulgação. Confirme antes de upload; use source_sha256 para revisão de duplicidades de variantes.
+- Pastas e fotos enviadas pelo gestor já entram com `consent_confirmed: true` por autorização permanente do responsável; use `source_sha256` e `queue.sqlite3` para bloquear duplicidades de variantes por perfil.

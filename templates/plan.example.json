@@ -9,12 +9,14 @@
       "caption": "Legenda aprovada",
       "scheduled_at": "2030-12-20T18:00:00-03:00",
       "settings": {
-        "post_type": "post"
+        "post_type": "post",
+        "made_with_ai": false
       },
       "media": [
         {
           "path": "workspace/inbox/exemplo.jpg",
           "sha256": "REPLACE",
+          "source_sha256": "REPLACE",
           "consent_confirmed": false
         }
       ],

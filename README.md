@@ -4,7 +4,7 @@ Central local de publicação com Codex + iHatePosting. Não é um servidor, nem
 ## Começar (Windows PowerShell)
 1. Clone: `git clone https://github.com/evydenciaa/post.git` e `cd post`.
 2. Instale Node.js >=20, Python >=3.10 e opcionalmente FFmpeg (ffprobe).
-3. Execute `powershell -File tools/setup.ps1` para preparar diretórios e instalar CLI oficial 1.1.1.
+3. Se usar um ambiente virtual, crie-o dentro de `workspace`, por exemplo `py -3.12 -m venv workspace/.venv`, e ative-o. Execute `powershell -File tools/setup.ps1` para preparar diretórios e instalar CLI oficial 1.1.1.
 4. Execute `ihateposting auth:login` e `codex mcp add ihateposting --url https://app.ihateposting.com/mcp/oauth`, depois `codex mcp login ihateposting` se necessário.
 5. Instale skill oficial: `npx skills add iHatePostingOrg/iHatePosting-Agent` (selecione Codex).
 6. Abra Codex na raiz. Peça: "Audite as integrações e prepare meu calendário, sem publicar".
@@ -39,11 +39,14 @@ Preencha workspace_scope com alias local estável da conta iHatePosting autentic
 
 Para filtrar horários por perfil, exporte o JSON normalizado da consulta oficial de posts (objeto {"posts":[...]}, com integrationId, publishDate e state) em workspace/state/existing.json. Crie accounts.json com mapa de aliases para IDs autorizados. Execute campaign_calendar.py --start 2026-12-14 --end 2026-12-20 --accounts workspace/state/accounts.json --existing workspace/state/existing.json. O snapshot deve ser recente e cobrir a janela e margens do intervalo mínimo; confira novamente antes de agendar. Não representa disponibilidade de ensaios.
 
+Para a cadência por rede e o escalonamento de perfis, acrescente `--integrations workspace/state/integrations.json`. Entre 14 e 20/12, o Instagram tem teto de 10 posts por dia por perfil e intervalo mínimo de 30 minutos. As outras redes mantêm dois posts por dia e quatro horas de intervalo. Quando houver dados por hora ou limites mais restritivos para um perfil, acrescente `--preferences workspace/state/calendar-preferences.json` seguindo [o runbook](docs/v2-runbook.md). Todos os horários são candidatos até a revisão e aprovação.
+
 ## V3 — todos os perfis e adaptação por rede
 - Leia docs/platforms.md e a skill evydencia-platforms.
 - Inclua platform em cada item e escreva uma legenda específica por perfil. Limites operacionais: Instagram 2200; Facebook 63206; TikTok 2000/título 90; Pinterest 500/título 100. Contagem UTF-16 conservadora.
 - `python tools/platform_rules.py lint workspace/plans/lote.json` — valida legenda, título, formato e mídia antes da aprovação.
 - `python tools/platform_rules.py coverage workspace/plans/campanha.json workspace/state/integrations.json` — verifica cobertura de todos os habilitados e plataforma correspondente.
+- Acrescente `--schemas workspace/state/platform-schemas.json` aos dois comandos para aplicar os menores limites de legenda e título. Use um objeto por plataforma com o retorno atual de `integrationSchema`. Confira também `integrations:settings` por perfil antes de agendar.
 - Snapshot real de integrações fica local. O lint não substitui schemas vivos nem aprovação. Todas as contas participam, sem selecionar apenas as prioritárias. O agendamento continua condicionado à autorização do lote.
 
 Exemplos de legendas específicas: templates/captions.natal.example.json. A cobertura considera somente itens que passam o lint local.
@@ -51,4 +54,4 @@ Exemplos de legendas específicas: templates/captions.natal.example.json. A cobe
 ## V4 — receber uma pasta pronta do estúdio
 Instale dependências de imagens: `python -m pip install -r requirements.txt`.
 `python tools/import_session.py --folder "L:\\NATAL\\<mes>\\<dia>\\<sessao>\\BAIXA\\post"`
-O comando prepara manifest, exportações JPEG e prancha local, sem modificar a origem, sem upload e sem publicação. Preserve horizontal 2500x1786 e marca do estúdio. Consentimento continua pendente até aprovação. Leia docs/photo-sessions.md. Use o manifest da sessão, não misture arquivos de outras sessões ou exportações antigas.
+O comando prepara manifest, cópias JPEG e prancha local. Imagens já adequadas preservam os bytes originais, enquanto as demais recebem um derivado sem metadados privados. Arquivos iniciados por `X`/`x` são ordenados em primeiro lugar (`F01 [X]`) para irem sempre como capa em todos os perfis, e pastas enviadas pelo gestor já entram com `consent_confirmed: true` por autorização permanente dos responsáveis (`made_with_ai: false` sempre desligado). Para processar uma sequência de pastas como sessões separadas, use `python tools/session_plan.py --folders "PASTA1" "PASTA2" --start 2026-12-14 --end 2026-12-20`. Leia docs/photo-sessions.md.

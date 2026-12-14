@@ -7,14 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 import post
 
-def canonical(obj):
-    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+canonical = post.canonical
 
 def fingerprint(plan):
     return hashlib.sha256(canonical({"workspace_scope":plan.get("workspace_scope"),"items":plan["items"]}).encode("utf-8")).hexdigest()
 
 def key(item):
-    return hashlib.sha256(canonical([item["integration_id"], [m["sha256"] for m in item["media"]], item["caption"], post.aware(item["scheduled_at"]).astimezone(timezone.utc).isoformat(), item["format"], item["settings"]]).encode("utf-8")).hexdigest()
+    return post.item_key(item)
 
 def connect(path=None):
     path = Path(path or post.WORK / "state" / "queue.sqlite3")
@@ -43,8 +42,8 @@ def connect(path=None):
 def clock():
     return datetime.now(timezone.utc).isoformat()
 
-def reserve(db, plan, index):
-    approved(plan)
+def reserve(db, plan, index, schemas=None):
+    approved(plan, schemas=schemas)
     digest = fingerprint(plan)
     if not 0 <= index < len(plan["items"]):
         raise ValueError("invalid index")
@@ -56,7 +55,8 @@ def reserve(db, plan, index):
     try:
         db.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",(job,account,utc,"RESERVED",None,clock(),digest))
         for media in item["media"]:
-            db.execute("INSERT INTO used_media VALUES(?,?,?)",(account,media["sha256"],job))
+            db.executemany("INSERT INTO used_media VALUES(?,?,?)",
+                           ((account,sha,job) for sha in post.media_hashes(media)))
         db.execute("INSERT INTO events(job,state,at) VALUES(?,?,?)",(job,"RESERVED",clock()))
         db.execute("COMMIT")
     except BaseException:
@@ -95,27 +95,35 @@ def scope_for(plan):
         raise ValueError("set workspace_scope to a stable local alias for the authenticated workspace")
     return scope
 
-def approved(plan):
-    post.validate(plan)
+def approved(plan, schemas=None):
+    post.validate(plan, schemas=schemas)
     if plan.get("approval_digest")!=fingerprint(plan):
         raise ValueError("approved fingerprint mismatch")
     return scope_for(plan)
 
-def claim_upload(db, plan, index, media_index):
-    scope=approved(plan)
+def claim_upload(db, plan, index, media_index, schemas=None):
+    scope=approved(plan, schemas=schemas)
     if not 0<=index<len(plan["items"]): raise ValueError("invalid item index")
     media=plan["items"][index]["media"]
     if not 0<=media_index<len(media): raise ValueError("invalid media index")
-    sha=media[media_index]["sha256"]
+    item = plan["items"][index]
+    entry = media[media_index]
+    sha=entry["sha256"]
     db.execute("BEGIN IMMEDIATE")
     try:
+        job = key(item)
+        for identity in post.media_hashes(entry):
+            other_job = db.execute("SELECT job FROM used_media WHERE account=? AND sha=?",
+                                   (item["integration_id"], identity)).fetchone()
+            if other_job and other_job[0] != job:
+                raise ValueError("media already reserved for this profile")
         row=db.execute("SELECT state,media_id,path FROM uploads WHERE scope=? AND sha=?",(scope,sha)).fetchone()
         if row:
             if row[0]!="READY": raise ValueError("upload uncertain; reconcile before retry")
             result={"action":"reuse","sha256":sha,"media_id":row[1],"path":row[2]}
         else:
             db.execute("INSERT INTO uploads VALUES(?,?,?,?,?,?)",(scope,sha,"RESERVED",None,None,clock()))
-            result={"action":"upload","sha256":sha,"local_path":media[media_index]["path"]}
+            result={"action":"upload","sha256":sha,"local_path":Path(media[media_index]["path"]).as_posix()}
         db.execute("COMMIT")
         return result
     except BaseException:
@@ -137,8 +145,8 @@ def confirm_upload(db,scope,sha,media_id,path):
         db.execute("ROLLBACK")
         raise
 
-def payload(db,plan,index):
-    scope=approved(plan)
+def payload(db,plan,index,schemas=None):
+    scope=approved(plan,schemas=schemas)
     if not 0<=index<len(plan["items"]): raise ValueError("invalid index")
     item=plan["items"][index]
     row=db.execute("SELECT state,approval_digest FROM jobs WHERE key=?",(key(item),)).fetchone()
@@ -158,28 +166,29 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True)
     f=sub.add_parser("fingerprint"); f.add_argument("plan")
-    r=sub.add_parser("reserve"); r.add_argument("plan"); r.add_argument("index",type=int)
+    r=sub.add_parser("reserve"); r.add_argument("plan"); r.add_argument("index",type=int); r.add_argument("--schemas")
     m=sub.add_parser("mark"); m.add_argument("key"); m.add_argument("state",choices=["UNKNOWN","DRAFT","QUEUE","PUBLISHED","ERROR"]); m.add_argument("--remote-id")
     sub.add_parser("status")
-    u=sub.add_parser("claim-upload"); u.add_argument("plan"); u.add_argument("index",type=int); u.add_argument("media_index",type=int)
+    u=sub.add_parser("claim-upload"); u.add_argument("plan"); u.add_argument("index",type=int); u.add_argument("media_index",type=int); u.add_argument("--schemas")
     c=sub.add_parser("confirm-upload"); c.add_argument("scope"); c.add_argument("sha"); c.add_argument("media_id"); c.add_argument("path")
-    g=sub.add_parser("payload"); g.add_argument("plan"); g.add_argument("index",type=int); g.add_argument("--output",required=True)
+    g=sub.add_parser("payload"); g.add_argument("plan"); g.add_argument("index",type=int); g.add_argument("--output",required=True); g.add_argument("--schemas")
     args=p.parse_args()
     try:
+        schemas=json.loads(Path(args.schemas).read_text(encoding="utf-8-sig")) if getattr(args,"schemas",None) else None
         if args.cmd in ("reserve","fingerprint","claim-upload","payload"):
             plan=json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
             if args.cmd=="fingerprint":
                 print(fingerprint(plan)); return 0
         db=connect()
         try:
-            if args.cmd=="reserve": print(json.dumps({"reserved":True,"key":reserve(db,plan,args.index)}))
+            if args.cmd=="reserve": print(json.dumps({"reserved":True,"key":reserve(db,plan,args.index,schemas=schemas)}))
             elif args.cmd=="mark": mark(db,args.key,args.state,args.remote_id); print(json.dumps({"recorded":True,"state":args.state}))
-            elif args.cmd=="claim-upload": print(json.dumps(claim_upload(db,plan,args.index,args.media_index),ensure_ascii=False))
+            elif args.cmd=="claim-upload": print(json.dumps(claim_upload(db,plan,args.index,args.media_index,schemas=schemas),ensure_ascii=False))
             elif args.cmd=="confirm-upload": confirm_upload(db,args.scope,args.sha,args.media_id,args.path); print("READY recorded; operator evidence only")
             elif args.cmd=="payload":
                 dest=Path(args.output).resolve()
                 if not dest.is_relative_to((post.WORK/"state").resolve()) or dest.suffix.lower()!=".json": raise ValueError("output must be JSON in workspace/state")
-                data=payload(db,plan,args.index)
+                data=payload(db,plan,args.index,schemas=schemas)
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 with dest.open("x",encoding="utf-8") as out: json.dump(data,out,ensure_ascii=False,indent=2)
                 print(str(dest))
