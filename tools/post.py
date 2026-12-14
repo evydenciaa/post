@@ -1,5 +1,5 @@
 """Local-only publishing helpers. Never calls a publishing API."""
-import argparse, hashlib, json, re, shutil, subprocess, sys
+import argparse, hashlib, importlib.util, json, re, shutil, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from platform_rules import validate_item
@@ -65,6 +65,8 @@ def validate(plan, now=None, schemas=None):
     if not isinstance(plan.get("items"),list) or not plan["items"]: raise ValueError("empty plan")
     slots=set(); keys=set()
     for item in plan["items"]:
+        if item.get("ready_to_schedule") is False:
+            raise ValueError("draft item awaits visual audit completion (NOT_FOUND_RELEVANT_SCAN required)")
         validate_item(item, schemas)
         account=item["integration_id"]
         if not isinstance(account,str) or not account.strip() or account=="REPLACE": raise ValueError("invalid account")
@@ -109,7 +111,11 @@ def main():
     parser.add_argument("--schemas",help="optional live platform schemas JSON")
     args=parser.parse_args()
     if args.command=="init": init()
-    elif args.command=="doctor": print(json.dumps({x:bool(shutil.which(x)) for x in ("node","npm","codex","ihateposting","ffmpeg","ffprobe")}))
+    elif args.command=="doctor":
+        status = {x:bool(shutil.which(x)) for x in ("node","npm","codex","ihateposting","ffmpeg","ffprobe")}
+        status["pillow"] = importlib.util.find_spec("PIL") is not None
+        status["opencv"] = importlib.util.find_spec("cv2") is not None
+        print(json.dumps(status))
     elif args.command=="inventory": inventory()
     else:
         if not args.plan: parser.error("plan required")

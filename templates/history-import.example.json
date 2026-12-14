@@ -3,19 +3,45 @@
   "account": "REPLACE",
   "platform": "instagram",
   "verified_by": "REPLACE",
-  "source": "official export or documented native account review",
-  "since": "2026-10-01T03:00:00Z",
+  "source": "browser native review or Meta Business Suite",
+  "since": "2026-12-11T03:00:00Z",
   "through": "2026-12-14T16:00:00Z",
   "complete": false,
   "all_children_reviewed": false,
   "video_coverage_verified": false,
+  "checkpoint_state": "PARTIAL",
+  "formats_reviewed": ["photo", "carousel"],
+  "gaps": [],
+  "posts": [
+    {
+      "post_id": "REPLACE",
+      "permalink": "https://www.instagram.com/p/REPLACE/",
+      "published": "2026-12-11T15:00:00Z",
+      "format": "carousel",
+      "pinned": false,
+      "children_total": 3,
+      "children_checked": 3
+    }
+  ],
   "items": [
     {
       "post_id": "REPLACE",
       "child_id": "REPLACE",
       "permalink": "https://www.instagram.com/p/REPLACE/",
       "published": "2026-12-11T15:00:00Z",
+      "pinned": false,
       "path": "example.jpg"
+    }
+  ],
+  "video_reviews": [
+    {
+      "post_id": "REPLACE_REEL",
+      "permalink": "https://www.instagram.com/reel/REPLACE_REEL/",
+      "published": "2026-11-20T15:00:00Z",
+      "duration": 18.5,
+      "frames_reviewed": 4,
+      "status": "REVIEWED_NO_MATCH",
+      "notes": "frames iniciais, meio e fim conferidos"
     }
   ]
 }

@@ -1,6 +1,6 @@
 """Discover only explicitly authorized NATAL/month/day/session/BAIXA/post folders."""
 import argparse, json, os, re, stat
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import post
 
@@ -31,14 +31,19 @@ def discover(value):
     root=raw.resolve(strict=True)
     if root.name.casefold()=="post" and root.parent.name.casefold()=="baixa":
         sessions=[(root.parent.parent,root)]
+        days={root.parent.parent.parent} if date_dir(root.parent.parent.parent) else set()
     elif root.name.upper() in MONTHS:
-        sessions=[(s,None) for d in children(root) if date_dir(d) for s in children(d)]
+        day_dirs=[d for d in children(root) if date_dir(d)]
+        days=set(day_dirs)
+        sessions=[(s,None) for d in day_dirs for s in children(d)]
     elif date_dir(root):
+        days={root}
         sessions=[(s,None) for s in children(root)]
     elif date_dir(root.parent):
+        days={root.parent}
         sessions=[(root,None)]
     else: raise ValueError("select month, date, session or BAIXA/post")
-    rows=[]; missing=empty=0; warnings=[]
+    rows=[]; missing=empty=issues=photos_total=videos_total=0; warnings=[]
     for session,folder in sessions:
         if folder is None:
             baixa=named(session,"BAIXA")
@@ -47,21 +52,51 @@ def discover(value):
             missing+=1;continue
         if not folder.resolve().is_relative_to(root) and root!=folder.resolve():
             warnings.append("directory outside selected root");continue
-        eligible=[]; other=0
+        eligible=[]; photos=videos=other=0; latest_mtime=0.0
         for item in folder.iterdir():
             if item.is_symlink(): other+=1;continue
             info=item.lstat()
             if getattr(info,"st_file_attributes",0)&0x400: other+=1;continue
             if not stat.S_ISREG(info.st_mode): continue
-            if item.suffix.lower() in MEDIA and info.st_size>0: eligible.append(item)
-            else: other+=1
+            ext=item.suffix.lower()
+            if ext in MEDIA and info.st_size>0:
+                eligible.append(item)
+                if ext==".mp4": videos+=1
+                else: photos+=1
+                latest_mtime=max(latest_mtime,info.st_mtime)
+            else:
+                other+=1
         if not eligible:
-            empty+=1;continue
+            empty+=1
+            if other: issues+=1
+            continue
+        photos_total+=photos; videos_total+=videos
+        if other: issues+=1
         day=session.parent.name
         if not re.fullmatch(r"\d{2} \d{2} \d{4}",day): day=None
-        rows.append({"folder":str(folder),"session_date":day,"media_count":len(eligible),"other_files":other})
+        rows.append({
+            "folder":str(folder),
+            "session_date":day,
+            "media_count":len(eligible),
+            "photos_count":photos,
+            "videos_count":videos,
+            "other_files":other,
+            "has_issues":bool(other),
+            "latest_mtime_utc":datetime.fromtimestamp(latest_mtime,tz=timezone.utc).isoformat() if latest_mtime else None,
+        })
     rows.sort(key=lambda x:(datetime.strptime(x["session_date"],"%d %m %Y") if x["session_date"] else datetime.min,x["folder"].casefold()),reverse=True)
-    return {"folders":rows,"sessions_found":len(rows),"without_post":missing,"empty_post":empty,"warnings":warnings}
+    return {
+        "folders":rows,
+        "days_found":len(days),
+        "total_client_folders":len(sessions),
+        "sessions_found":len(rows),
+        "without_post":missing,
+        "empty_post":empty,
+        "photos_total":photos_total,
+        "videos_total":videos_total,
+        "sessions_with_issues":issues,
+        "warnings":warnings,
+    }
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

@@ -1,19 +1,29 @@
-# Auditoria V6 — somente BAIXA/post
-Entrada absoluta, ex. L:\NATAL\DEZEMBRO, L:\NATAL\DEZEMBRO\11 12 2026 ou pasta de uma sessão. Estrutura fixa mês > dia DD MM AAAA > sessão > BAIXA > post. A presença da pasta post com mídias selecionadas é consentimento de divulgação declarado pelo gestor. Ausente/vazia: ignorar. Não seguir links/junctions nas subpastas, não ler RAW, TRATADAS, arquivos soltos nem outras pastas. Listagem privada em workspace/state.
-## Fluxo
-1. Atualizar lista oficial de integrações habilitadas no arquivo local workspace/state/integrations.json. Confirmar scope real e mapear cada integration ID ao ID e username nativos. Não versionar esse mapa.
-2. Sincronizar cada Instagram profissional com token autorizado, exclusivamente leitura. Instagram Login usa graph.instagram.com e instagram_business_basic; Facebook Login usa graph.facebook.com e permissões instagram_basic e páginas conforme conta. Escolher versão suportada consultando Meta; token por variável de ambiente, nunca argumento de texto ou Git.
-   python tools/instagram_sync.py --scope ESCOPO --account ID_IHATEPOSTING --ig-id ID_META --username estudioevydenciaa --version vXX.0 --token-env EVY_IG_TOKEN
-   Acrescentar --host graph.facebook.com se usar a modalidade Facebook Login. O script verifica ID/username, pagina posts e children, lê imagens do CDN Meta e grava fingerprints/previews privados. Janela desde 01/10/2026. Não armazena token. Se houver vídeo, mídia inacessível, página incompleta ou erro, marca histórico incompleto. Não interpreta ausência de imagem como prova de ausência de sessão. Sincronização é integral, não incremental nesta versão.
-3. python tools/audit_month.py --root "L:\NATAL\DEZEMBRO" --scope ESCOPO
-   O relatório workspace/reports/monthly-audit.json tem linhas por sessão e conta; inclui caminho privado, imagem correspondente, post_id, child_id, permalink e preview. Exato por bytes ou pixels confirma automaticamente. pHash/dHash sugerem candidatos à revisão, não provam identidade; recompressão/recorte podem escapar. Compare visualmente em tamanho adequado. Para confirmar: python tools/visual_history.py confirm --scope ESCOPO --account ID --session SID --signature HASH --post POST --child CHILD --image F02
-4. Conferir calendário iHatePosting e planos anteriores. Gerar somente destinos NOT_FOUND_COMPLETE_SCAN: python tools/session_plan.py --root "L:\NATAL\DEZEMBRO" --start 2026-12-14 --end 2026-12-25 --captions workspace/state/captions.json
-   O modo --root exige auditoria por destino. Para --folders use --require-visual-audit. Antes de qualquer upload/reserva/payload consultar visual-index; item auditado exige ausência confirmada recente (6h). Match positivo persistente bloqueia a mesma sessão/assinatura naquele perfil. Aprovação do gestor continua necessária. O controle atual não substitui a consulta de agendamentos remotos nem reconcilia automaticamente publicações antigas.
-## Limites
-Não existe confirmação de acesso Meta até autenticar no Windows. TikTok Display API fornece lista de vídeos e capas, não garante acesso aos carrosséis fotográficos. Facebook, TikTok e Pinterest ainda não têm conector de histórico visual nesta versão; ficam AUDIT_INCOMPLETE, nunca automaticamente marcados como pendentes. Vídeos são lacuna de cobertura; não confirmar vídeo pela capa. Não há classificação biométrica. Candidatos negativos não são prova absoluta: pHash pode falhar em cortes ou grandes alterações. Não apagar evidências, não publicar automaticamente após falha. Revisão manual de candidatos rejeitados e importação de exportações oficiais são próximas extensões.
-Fontes: https://www.postman.com/meta/instagram/ ; https://developers.facebook.com/docs/instagram-platform/ ; https://developers.tiktok.com/docs/en/tiktok-api-v2-video-list/ ; https://github.com/iHatePostingOrg/iHatePosting-Agent .
+# Auditoria V6.1 — Conferência Visual Assistida sem API Meta
 
-## Exportações de outras redes e revisão
-Quando uma API não fornecer todas as mídias, use somente uma exportação autorizada ou inspeção nativa documentada, normalizada pelo agente conforme templates/history-import.example.json. Execute history_import.py --manifest ARQUIVO_LOCAL --folder PASTA_LOCAL. Nunca invente o campo complete: só true quando todo o intervalo e todas as mídias relevantes, inclusive vídeos, foram realmente revisados; para vídeo, frames amostrados isoladamente não comprovam cobertura. O script indexa imagens locais, não coleta automaticamente Facebook/TikTok/Pinterest. Exportação parcial ainda permite evidência positiva; não libera ausência. Use --reject no comando confirm somente para candidato visual comprovadamente diferente, depois repita a auditoria. O relatório CSV monthly-audit.csv cruza sessão × perfil, mostrando estado visual e estado LOCAL (fila/plano); confirme estado remoto no iHatePosting. Nenhuma auditoria negativa é garantia absoluta de que nunca houve postagem.
+Entrada absoluta, ex. `L:\NATAL\DEZEMBRO`, `L:\NATAL\DEZEMBRO\11 12 2026` ou pasta de uma sessão. Estrutura fixa `MÊS > DD MM AAAA > SESSÃO > BAIXA > post`. A presença da pasta `post` com mídias elegíveis é autorização de divulgação permanente. Ausente ou vazia: ignorar. Não seguir symlinks/junctions e nunca ler `RAW`, `TRATADAS`, `MUSICA`, `STICKER` ou arquivos soltos.
 
-A CLI session_plan.py exige auditoria visual tanto para --root quanto --folders. Planos legados sem identidade/assinatura devem ser auditados e migrados pelo agente antes de execução, sem perder os IDs ou aprovações anteriores. Fingerprints locais são calculados uma vez por sessão e reaproveitados entre contas.
+## Arquitetura de 3 Fontes
+
+1. **`ihateposting` oficial (CLI/MCP):** lista oficial dos 13 perfis habilitados, agendamentos, rascunhos, erros e publicações disponíveis (`integrations:list`, `integrations:settings`, `posts:list`).
+2. **Navegador autenticado (`chrome-devtools-mcp` / `/browser`):** inspeção assistida no **Meta Business Suite** (`https://business.facebook.com/latest/`) e nos perfis nativos (incluindo `@estudioevydenciaa`, `@fotosdenataltijucas` e expansão gradual), respeitando as regras das plataformas — sem scraping não autorizado, extração de cookies, endpoints privados ou contorno de bloqueios.
+3. **Motor visual e memória local (`Python`, `Pillow`, `OpenCV`, `SQLite`):** deduplicação em camadas em `tools/visual_match.py` (`SHA256`, `pixel_sha256`, `pHash`, `dHash`, `SIFT/ORB + RANSAC` com verificação geométrica e NCC) e persistência incremental em `workspace/state/visual-index.sqlite3`.
+
+> `tools/instagram_sync.py` permanece apenas como módulo opcional. Nenhuma operação exige token ou ID numérico da Meta.
+
+## Fluxo Operacional
+
+1. **Cadastro de perfis e descoberta:**
+   - `python tools/visual_history.py registry --scope ESCOPO` gera `workspace/state/profiles-registry.json` com os 13 perfis, URLs, método de auditoria, última revisão e estado de acesso.
+   - `python tools/discover_sessions.py --root "L:\NATAL\DEZEMBRO"` aponta dias encontrados, pastas com e sem `BAIXA\post`, vazias, total de fotos/vídeos e eventuais problemas.
+2. **Ingestão assistida de histórico e checkpoints (`history_import.py`):**
+   - Capturas autorizadas em `workspace/cache/browser-audit/` + JSON normalizado (`templates/history-import.example.json`) registram posts observados (`pinned`, `format`, `published` real), imagens de carrossel, revisões individuais de vídeo/Reel (`video_reviews`) e checkpoint incremental (`COMPLETE`, `PARTIAL` ou `INTERRUPTED`).
+   - Janela temporal pertinente usa a data real da sessão (`DD MM AAAA`), ampliando automaticamente quando desconhecida ou com anomalia temporal (`temporal_anomaly`). Posts fixados antigos (`pinned: true`) mantêm a data real e não distorcem o intervalo.
+3. **Auditoria visual e matriz HTML/CSV/JSON (`audit_month.py`):**
+   - `python tools/audit_month.py --root "L:\NATAL\DEZEMBRO" --scope ESCOPO`
+   - Produz `workspace/reports/monthly-audit.json`, `monthly-audit.csv` e `monthly-audit.html` (miniaturas locais, filtros por data, rede, perfil e situação, links de evidência).
+   - **8 estados oficiais:** `PUBLISHED_MATCHED`, `SCHEDULED`, `DRAFT_PLAN`, `NOT_FOUND_RELEVANT_SCAN`, `NOT_FOUND_PARTIAL_SCAN`, `POSSIBLE_MATCH`, `AUDIT_INCOMPLETE`, `ERROR`.
+   - Qualquer candidato `POSSIBLE_MATCH` (`PERCEPTUAL` ou `GEOMETRIC_SIFT/ORB`) exige inspeção visual lado a lado; limiares numéricos não são prova definitiva. Confirme com `visual_history.py confirm` ou descarte falso positivo com `--reject`.
+4. **Planejamento seguro (`session_plan.py`):**
+   - Carrosséis aceitam até `photo_max: 10` em Instagram, Facebook e TikTok (`config/platforms.json`). Quando não houver prefixo `X`, escolha visualmente a melhor capa (`cover_image_id` em `captions.json`).
+   - Destinos liberados para agendamento apenas em `NOT_FOUND_RELEVANT_SCAN`. O parâmetro `--allow-partial-draft` gera apenas rascunhos marcados `ready_to_schedule: false`, bloqueados em `post.py validate` e `publish_queue.py`.
+   - Rascunhos anteriores (ex.: sessão `5092`) e SQLite são preservados integralmente sem duplicidades.

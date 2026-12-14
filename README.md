@@ -63,3 +63,11 @@ Leia docs/operations-v5.md. O calendário usa janelas amplas e prioridade por di
 python tools/discover_sessions.py --root "L:\NATAL\DEZEMBRO"
 Depois sincronize histórico por conta com instagram_sync.py, conforme docs/month-audit.md, e execute audit_month.py. session_plan.py --root exige auditoria visual completa por destino. Fotos e dados de clientes permanecem em workspace ignorado pelo Git. Não há autenticação automática da Meta nem integração histórica completa de TikTok/Facebook/Pinterest nesta versão.
 V6: o planejamento CLI de pastas explícitas também exige auditoria visual. Para histórico das demais plataformas, consulte history_import.py e templates/history-import.example.json. Não confundir importação parcial com ausência confirmada.
+
+## V6.1 — conferência visual assistida (navegador + OpenCV)
+- Sem API Meta obrigatória: tokens/IDs da Meta não são pré-requisito (`instagram_sync.py` é opcional). Instale `opencv-python-headless` via `requirements.txt`.
+- Cadastro dos 13 perfis: `python tools/visual_history.py registry --scope ESCOPO` grava `workspace/state/profiles-registry.json`.
+- Conferência visual via navegador autenticado (`chrome-devtools-mcp` / `/browser` no Meta Business Suite e perfis nativos) + ingestão incremental por `tools/history_import.py` (com suporte a posts fixados e revisões individuais em `video_reviews`).
+- Motor multicamadas em `tools/visual_match.py` (`SHA256`, `pixel_sha256`, `pHash`, `dHash`, `OpenCV SIFT/ORB + RANSAC` + NCC); candidatos duvidosos viram `POSSIBLE_MATCH` até revisão humana (`confirm` ou `--reject`).
+- Relatório local em `workspace/reports/monthly-audit.html` (com miniaturas e filtros), `.csv` e `.json` nos 8 estados V6.1 (`PUBLISHED_MATCHED`, `SCHEDULED`, `DRAFT_PLAN`, `NOT_FOUND_RELEVANT_SCAN`, `NOT_FOUND_PARTIAL_SCAN`, `POSSIBLE_MATCH`, `AUDIT_INCOMPLETE`, `ERROR`).
+- Carrosséis até 10 fotos (`config/platforms.json`); `--allow-partial-draft` permite rascunho não agendável (`ready_to_schedule: false`) preservando `5092` e bloqueando envio sem `NOT_FOUND_RELEVANT_SCAN`.

@@ -1,5 +1,6 @@
 """Build separate per-session publication plans from explicit BAIXA/post folders."""
 import argparse
+from contextlib import closing
 import json
 import hashlib
 import sqlite3
@@ -21,24 +22,27 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
-def ordered_manifest_items(manifest, max_photos, chosen_ids=None):
-    """Order session photos so any X-prefixed highlight is always first (cover)."""
-    by_id = {item["image_id"]: item for item in manifest.get("items", []) if item.get("media_type","photo")=="photo"}
+def ordered_manifest_items(manifest, max_photos, chosen_ids=None, custom_cover_id=None):
+    """Order session photos so X highlight (or reviewed cover_image_id) is always first."""
+    by_id = {item["image_id"]: item for item in manifest.get("items", []) if item.get("media_type", "photo") == "photo"}
     if not by_id:
         raise ValueError("session manifest has no images")
-    cover_id = manifest.get("cover_image_id")
+    cover_id = manifest.get("cover_image_id") or custom_cover_id
+    if cover_id is not None and cover_id not in by_id:
+        raise ValueError(f"cover_image_id {cover_id} not found in photo items")
     if chosen_ids is None:
         selected = list(by_id.values())
     else:
         selected = [by_id[img_id] for img_id in chosen_ids]
         if not selected:
             raise ValueError("at least one image required")
-        if cover_id and cover_id in by_id and selected[0]["image_id"] != cover_id:
-            selected = [by_id[cover_id]] + [x for x in selected if x["image_id"] != cover_id]
+    if cover_id and selected[0]["image_id"] != cover_id:
+        selected = [by_id[cover_id]] + [x for x in selected if x["image_id"] != cover_id]
     highlights = [x for x in selected if x.get("highlight_hint")]
-    others = [x for x in selected if not x.get("highlight_hint")]
-    ordered = highlights + others
-    return ordered[:max_photos]
+    if highlights:
+        others = [x for x in selected if not x.get("highlight_hint")]
+        selected = highlights + others
+    return selected[:max_photos]
 
 
 def choose_media(manifest, platform, custom):
@@ -61,7 +65,12 @@ def choose_media(manifest, platform, custom):
                 raise ValueError("Pinterest video requires reviewed photo cover")
             selected.append(cover)
         return ("reel" if platform=="instagram" else "video"),selected
-    selected=ordered_manifest_items(manifest,1 if choice=="photo" else rules.RULES[platform]["photo_max"],custom.get("media_ids"))
+    selected=ordered_manifest_items(
+        manifest,
+        1 if choice=="photo" else rules.RULES[platform]["photo_max"],
+        custom.get("media_ids"),
+        custom_cover_id=custom.get("cover_image_id"),
+    )
     return ("photo" if len(selected)==1 else "carousel"),selected
 
 def build_media_entries(selected_items):
@@ -175,6 +184,7 @@ def build_session_plans(
     now=None,
     consent_confirmed=True,
     require_visual_audit=False,
+    allow_partial_draft=False,
 ):
     """Import each BAIXA/post folder as an independent session and allocate staggered slots."""
     root = Path(root or post.ROOT).resolve()
@@ -251,12 +261,20 @@ def build_session_plans(
             platform = plat_by_id[iid]
             if iid in planned_accounts:
                 continue
+            audit_status = "NOT_FOUND_RELEVANT_SCAN"
+            ready_to_schedule = True
             if require_visual_audit:
-                with vh.connect(root/'workspace/state/visual-index.sqlite3') as visual_db:
-                    audit_status=vh.state(visual_db,scope,iid,session_id,signature,now)
-                if audit_status!='NOT_FOUND_COMPLETE_SCAN':
-                    backlog.append({'profile_alias':alias,'reason':audit_status})
+                with closing(vh.connect(root / "workspace/state/visual-index.sqlite3")) as visual_db:
+                    audit_status = vh.state(visual_db, scope, iid, session_id, signature, now)
+                if audit_status in ("PUBLISHED_MATCHED", "POSSIBLE_MATCH", "ERROR"):
+                    backlog.append({"profile_alias": alias, "reason": audit_status})
                     continue
+                if audit_status != "NOT_FOUND_RELEVANT_SCAN":
+                    if allow_partial_draft and audit_status in ("NOT_FOUND_PARTIAL_SCAN", "AUDIT_INCOMPLETE"):
+                        ready_to_schedule = False
+                    else:
+                        backlog.append({"profile_alias": alias, "reason": audit_status})
+                        continue
             avail = slots_by_alias[alias]
             if used_slots[alias] >= len(avail):
                 backlog.append({"profile_alias":alias,"reason":"NO_SLOT"})
@@ -276,23 +294,24 @@ def build_session_plans(
                     continue
             title = custom.get("title")
             caption_text = custom.get("caption") or f"TODO: escrever legenda editorial para {alias} ({session_id})."
-            items.append(
-                {
-                    "profile_alias": alias,
-                    "integration_id": iid,
-                    "platform": platform,
-                    "format": fmt,
-                    "scheduled_at": avail[used_slots[alias]],
-                    "campaign": "natal-2026",
-                    "require_visual_audit": require_visual_audit,
-                    "session_id": session_id,
-                    "session_signature": signature,
-                    "cover_sha256": next((x["sha256"] for x in manifest["items"] if x["image_id"]==manifest.get("cover_image_id")),None),
-                    "caption": caption_text,
-                    "settings": build_settings(platform, studio_defaults, title=title),
-                    "media": media,
-                }
-            )
+            entry_item = {
+                "profile_alias": alias,
+                "integration_id": iid,
+                "platform": platform,
+                "format": fmt,
+                "scheduled_at": avail[used_slots[alias]],
+                "campaign": "natal-2026",
+                "require_visual_audit": require_visual_audit,
+                "visual_audit_state": audit_status,
+                "ready_to_schedule": ready_to_schedule,
+                "session_id": session_id,
+                "session_signature": signature,
+                "cover_sha256": next((x["sha256"] for x in manifest["items"] if x["image_id"]==manifest.get("cover_image_id")),None),
+                "caption": caption_text,
+                "settings": build_settings(platform, studio_defaults, title=title),
+                "media": media,
+            }
+            items.append(entry_item)
             used_slots[alias] += 1
 
         plan = {
@@ -315,6 +334,7 @@ def build_session_plans(
         lint_rows = rules.lint(plan, schemas=schemas)
         combined = {"items":[item for _,old in matching for item in old["items"]]+items}
         cov = rules.coverage(combined, integrations, schemas=schemas)
+        all_schedulable = all(item.get("ready_to_schedule", True) for item in items)
         outputs.append(
             {
                 "session_id": session_id,
@@ -324,9 +344,11 @@ def build_session_plans(
                 "fingerprint": pq.fingerprint(plan),
                 "lint_ok": all(row["ok"] for row in lint_rows),
                 "coverage_ok": cov["ok"],
+                "schedulable": all_schedulable,
+                "draft_pending_audit": not all_schedulable,
                 "queue_conflicts": conflicts,
                 "backlog": backlog,
-                "status": "PLANNED" if all(row["ok"] for row in lint_rows) and not backlog else "REVIEW_REQUIRED",
+                "status": "DRAFT_AUDIT_PENDING" if not all_schedulable else ("PLANNED" if all(row["ok"] for row in lint_rows) and not backlog else "REVIEW_REQUIRED"),
             }
         )
     return outputs
@@ -349,6 +371,7 @@ def main():
     p.add_argument("--queue", default="workspace/state/queue.sqlite3")
     p.add_argument("--captions")
     p.add_argument("--unconfirmed", action="store_true")
+    p.add_argument("--allow-partial-draft", action="store_true", help="allow drafting items awaiting NOT_FOUND_RELEVANT_SCAN (marked unschedulable)")
     args = p.parse_args()
     try:
         schemas = read_json(args.schemas) if args.schemas and Path(args.schemas).is_file() else None
@@ -368,6 +391,7 @@ def main():
             queue_path=args.queue,
             consent_confirmed=not args.unconfirmed,
             require_visual_audit=True,
+            allow_partial_draft=args.allow_partial_draft,
         )
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return 0

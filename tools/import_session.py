@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
@@ -172,7 +173,7 @@ def prepare(folder, root=None, consent_confirmed=True):
     session="session-"+sha(os.path.normcase(str(folder)).encode("utf-8"))[:20]
     files=sorted(folder.iterdir(),key=lambda p:(not is_highlight(p),p.name.casefold()))
     if len(files)>MAX_FILES: raise ValueError("too many entries; select a smaller batch")
-    rows=[]; errors=[]; seen=set(); thumbs=[]
+    rows=[]; errors=[]; seen=set(); thumbs=[]; mtimes=[]
     file_count = duplicate_count = 0
     for file in files:
         # Do not recurse, follow symlinks outside folder, or read unrelated file types.
@@ -183,11 +184,13 @@ def prepare(folder, root=None, consent_confirmed=True):
             errors.append({"file_index":file_count,"reason":"unsupported extension; review separately"})
             continue
         try:
+            st=file.stat()
             is_video=file.suffix.casefold()==".mp4"
             limit=MAX_VIDEO_BYTES if is_video else MAX_BYTES
-            if file.stat().st_size>limit: raise ValueError("file too large")
+            if st.st_size>limit: raise ValueError("file too large")
             with file.open("rb") as handle: raw=handle.read(limit+1)
             if len(raw)>limit: raise ValueError("file too large")
+            mtimes.append(st.st_mtime)
             source_hash=sha(raw)
             if source_hash in seen:
                 duplicate_count += 1
@@ -223,8 +226,26 @@ def prepare(folder, root=None, consent_confirmed=True):
     cover_id = next((row["image_id"] for row in rows if row["highlight_hint"]), None)
     order = [row["image_id"] for row in rows]
     consent_flag = bool(consent_confirmed)
+    day_dir = folder.parent.parent.parent.name
+    session_date = None
+    if re.fullmatch(r"\d{2} \d{2} \d{4}", day_dir):
+        try:
+            session_date = datetime.strptime(day_dir, "%d %m %Y").date().isoformat()
+        except ValueError:
+            session_date = None
+    earliest_dt = datetime.fromtimestamp(min(mtimes), tz=timezone.utc) if mtimes else None
+    latest_dt = datetime.fromtimestamp(max(mtimes), tz=timezone.utc) if mtimes else None
+    temporal_anomaly = session_date is None
+    if session_date and earliest_dt:
+        parsed_day = datetime.strptime(session_date, "%Y-%m-%d").date()
+        if (parsed_day - earliest_dt.date()).days > 2 or (latest_dt.date() - earliest_dt.date()).days > 30:
+            temporal_anomaly = True
     manifest={"session_id":session,"source_kind":"BAIXA/post","count":len(rows),
               "file_count":file_count,"duplicate_count":duplicate_count,
+              "session_date":session_date,
+              "mtime_earliest_utc":earliest_dt.isoformat() if earliest_dt else None,
+              "mtime_latest_utc":latest_dt.isoformat() if latest_dt else None,
+              "temporal_anomaly":temporal_anomaly,
               "consent_confirmed":consent_flag,
               "consent_basis":"standing_operator_authorization" if consent_flag else "unconfirmed",
               "cover_image_id":cover_id,"recommended_order":order,

@@ -12,8 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import import_session as imp
+import post
 import publish_queue as pq
 import session_plan as sp
+import visual_history as vh
 
 
 class SessionPlanTests(unittest.TestCase):
@@ -171,6 +173,83 @@ class SessionPlanTests(unittest.TestCase):
         self.assertEqual(sp.choose_media(manifest,"instagram",{"format":"video"})[0],"reel")
         fmt,items=sp.choose_media(manifest,"pinterest",{"format":"video"})
         self.assertEqual((fmt,[x["image_id"] for x in items]),("video",["F03","F01"]))
+
+    def test_ten_photo_carousel_and_session_without_x_cover(self):
+        files = [(f"foto_{i:02d}.jpg", (20 + i * 15, 40 + i * 10, 60 + i * 8)) for i in range(1, 11)]
+        folder = self.make_folder("DezSemX", files)
+        captions = {
+            "0": {
+                "estudio-ig": {"caption": "Carrossel completo com 10 fotos sem X escolhendo F04 como capa.", "cover_image_id": "F04"},
+                "estudio-fb": {"caption": "Facebook 10 fotos capa F04.", "cover_image_id": "F04"},
+                "estudio-tt": {"caption": "TikTok 10 fotos capa F04.", "title": "Natal", "cover_image_id": "F04"},
+                "estudio-pin": {"caption": "Pin capa F04.", "title": "Natal Pin", "cover_image_id": "F04"},
+            }
+        }
+        results = sp.build_session_plans(
+            [folder],
+            date(2026, 12, 14),
+            date(2026, 12, 16),
+            self.accounts,
+            {"posts": []},
+            self.integrations,
+            self.defaults,
+            captions=captions,
+            root=self.root,
+            now=datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertTrue(results[0]["lint_ok"])
+        self.assertIsNone(results[0]["cover_image_id"])
+        plan = json.loads((self.root / results[0]["plan_path"]).read_text(encoding="utf-8"))
+        manifest = json.loads((self.root / "workspace/state/sessions" / f"{plan['session_id']}.json").read_text(encoding="utf-8"))
+        f04_sha = manifest["items"][3]["sha256"]
+        by_plat = {item["platform"]: item for item in plan["items"]}
+        for plat in ("instagram", "facebook", "tiktok"):
+            self.assertEqual(by_plat[plat]["format"], "carousel")
+            self.assertEqual(len(by_plat[plat]["media"]), 10)
+            self.assertEqual(by_plat[plat]["media"][0]["sha256"], f04_sha)
+        self.assertEqual(by_plat["pinterest"]["format"], "photo")
+        self.assertEqual(len(by_plat["pinterest"]["media"]), 1)
+        self.assertEqual(by_plat["pinterest"]["media"][0]["sha256"], f04_sha)
+
+    def test_partial_audit_draft_blocked_before_scheduling(self):
+        folder = self.make_folder("Parcial", [("01.jpg", (50, 60, 70)), ("02.jpg", (80, 90, 100))])
+        now = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
+        prep = imp.prepare(folder, root=self.root)
+        manifest = json.loads((self.root / prep["manifest"]).read_text(encoding="utf-8"))
+        sig = vh.session_signature(manifest)
+        vdb = vh.connect(self.root / "workspace/state/visual-index.sqlite3")
+        with vdb:
+            vdb.execute("INSERT INTO history_scans VALUES(?,?,?,?,?,?)", ("test-org", "ig-1", now.isoformat(), now.isoformat(), now.isoformat(), 0))
+            vdb.execute("INSERT INTO audit_results VALUES(?,?,?,?,?,?,?)", ("test-org", "ig-1", manifest["session_id"], sig, "NOT_FOUND_PARTIAL_SCAN", now.isoformat(), "[]"))
+        vdb.close()
+
+        blocked = sp.build_session_plans(
+            [folder], date(2026, 12, 14), date(2026, 12, 15),
+            self.accounts, {"posts": []}, self.integrations, self.defaults,
+            root=self.root, now=now, require_visual_audit=True, allow_partial_draft=False,
+        )
+        self.assertEqual(blocked[0]["status"], "BACKLOG")
+
+        drafted = sp.build_session_plans(
+            [folder], date(2026, 12, 14), date(2026, 12, 15),
+            self.accounts, {"posts": []}, self.integrations, self.defaults,
+            captions={"0": {"estudio-ig": {"caption": "Rascunho parcial esperando auditoria."}}},
+            root=self.root, now=now, require_visual_audit=True, allow_partial_draft=True,
+        )
+        self.assertEqual(drafted[0]["status"], "DRAFT_AUDIT_PENDING")
+        self.assertFalse(drafted[0]["schedulable"])
+        plan = json.loads((self.root / drafted[0]["plan_path"]).read_text(encoding="utf-8"))
+        plan["approved_by"] = "tester"
+        plan["approved_at"] = now.isoformat()
+        plan["approval_digest"] = pq.fingerprint(plan)
+        with self.assertRaisesRegex(ValueError, "visual audit"):
+            post.validate(plan, now=now)
+        qdb = pq.connect(self.root / "workspace/state/queue.sqlite3")
+        try:
+            with patch.object(pq.post, "validate"), self.assertRaisesRegex(ValueError, "visual audit"):
+                pq.reserve(qdb, plan, 0)
+        finally:
+            qdb.close()
 
 if __name__ == "__main__":
     unittest.main()

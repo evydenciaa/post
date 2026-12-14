@@ -7,7 +7,7 @@
       "caption_max": 2200,
       "editorial_min": 250,
       "editorial_max": 650,
-      "photo_max": 8,
+      "photo_max": 10,
       "formats": [
         "photo",
         "carousel",
@@ -24,7 +24,7 @@
       "caption_max": 63206,
       "editorial_min": 200,
       "editorial_max": 550,
-      "photo_max": 8,
+      "photo_max": 10,
       "formats": [
         "photo",
         "carousel",
@@ -41,7 +41,7 @@
       "title_max": 90,
       "editorial_min": 100,
       "editorial_max": 350,
-      "photo_max": 8,
+      "photo_max": 10,
       "formats": [
         "photo",
         "carousel",
