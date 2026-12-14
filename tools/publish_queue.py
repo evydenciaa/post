@@ -52,7 +52,7 @@ def reserve(db, plan, index, schemas=None):
     if not 0 <= index < len(plan["items"]):
         raise ValueError("invalid index")
     item = plan["items"][index]
-    vh.guard(scope_for(plan),item,item.get("require_visual_audit") is True)
+    vh.guard(scope_for(plan),{**item,"session_id":item.get("session_id") or plan.get("session_id"),"session_signature":item.get("session_signature") or plan.get("session_signature")},item.get("require_visual_audit") is True)
     job = key(item)
     account = item["integration_id"]
     utc = post.aware(item["scheduled_at"]).astimezone(timezone.utc).isoformat()
@@ -114,7 +114,7 @@ def claim_upload(db, plan, index, media_index, schemas=None):
     media=plan["items"][index]["media"]
     if not 0<=media_index<len(media): raise ValueError("invalid media index")
     item = plan["items"][index]
-    vh.guard(scope,item,item.get("require_visual_audit") is True)
+    vh.guard(scope,{**item,"session_id":item.get("session_id") or plan.get("session_id"),"session_signature":item.get("session_signature") or plan.get("session_signature")},item.get("require_visual_audit") is True)
     entry = media[media_index]
     sha=entry["sha256"]
     db.execute("BEGIN IMMEDIATE")

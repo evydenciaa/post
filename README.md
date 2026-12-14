@@ -62,3 +62,4 @@ Leia docs/operations-v5.md. O calendário usa janelas amplas e prioridade por di
 ## V6 — auditoria por mês
 python tools/discover_sessions.py --root "L:\NATAL\DEZEMBRO"
 Depois sincronize histórico por conta com instagram_sync.py, conforme docs/month-audit.md, e execute audit_month.py. session_plan.py --root exige auditoria visual completa por destino. Fotos e dados de clientes permanecem em workspace ignorado pelo Git. Não há autenticação automática da Meta nem integração histórica completa de TikTok/Facebook/Pinterest nesta versão.
+V6: o planejamento CLI de pastas explícitas também exige auditoria visual. Para histórico das demais plataformas, consulte history_import.py e templates/history-import.example.json. Não confundir importação parcial com ausência confirmada.

@@ -68,7 +68,18 @@ def state(db,scope,account,session_id,signature,now=None):
     if not scan or not scan[1] or post.aware(scan[0])>post.aware(row[1]):return "AUDIT_INCOMPLETE"
     return row[0]
 
-def audit(db,scope,account,manifest,root,now=None):
+def local_fingerprints(manifest,root):
+    result={}
+    for m in manifest["items"]:
+        file=(Path(root)/m["path"]).resolve()
+        if file.suffix.lower() not in PHOTO: continue
+        if not file.is_relative_to((Path(root)/"workspace"/"exports").resolve()): raise ValueError("media outside exports")
+        fp,_=fingerprint(file.read_bytes())
+        if fp["sha256"]!=m["sha256"]: raise ValueError("media changed")
+        result[m["image_id"]]=fp
+    return result
+
+def audit(db,scope,account,manifest,root,now=None,local=None):
     now=now or datetime.now(timezone.utc)
     sid=manifest["session_id"]
     sig=hashlib.sha256(post.canonical(sorted({m["source_sha256"] for m in manifest["items"]})).encode()).hexdigest()
@@ -77,13 +88,11 @@ def audit(db,scope,account,manifest,root,now=None):
     rows=db.execute("SELECT post_id,child_id,permalink,fp,preview FROM history_images WHERE scope=? AND account=?",(scope,account)).fetchall()
     remote=[(pid,cid,link,json.loads(fp),preview) for pid,cid,link,fp,preview in rows]
     rejected={tuple(x) for x in db.execute("SELECT post_id,child_id,image_id FROM rejected_candidates WHERE scope=? AND account=? AND session_id=? AND signature=?",(scope,account,sid,sig))}
+    local=local_fingerprints(manifest,root) if local is None else local
     candidates=[]; exact=None; incomplete=bool(manifest.get("warnings"))
     for m in manifest["items"]:
-        file=(Path(root)/m["path"]).resolve()
-        if file.suffix.lower() not in PHOTO: incomplete=True;continue
-        if not file.is_relative_to((Path(root)/"workspace"/"exports").resolve()): raise ValueError("media outside exports")
-        fp,_=fingerprint(file.read_bytes())
-        if fp["sha256"]!=m["sha256"]: raise ValueError("media changed")
+        fp=local.get(m["image_id"])
+        if fp is None: incomplete=True;continue
         for pid,cid,link,other,preview in remote:
             match=compare(fp,other)
             if match:

@@ -42,7 +42,8 @@ def run(folder,integrations,scope,root=None):
                 imported=imp.prepare(source["folder"],root=root,consent_confirmed=True)
                 manifest=json.loads((root/imported["manifest"]).read_text(encoding="utf-8"))
                 if not manifest["items"]:raise ValueError("empty manifest")
-                states=[vh.audit(db,scope,a["id"],manifest,root) for a in accounts]
+                local=vh.local_fingerprints(manifest,root)
+                states=[vh.audit(db,scope,a["id"],manifest,root,local=local) for a in accounts]
                 for row in states: row["local"]=local_status(root,scope,row["session_id"],row["signature"],row["account"])
                 result.append({"session_id":manifest["session_id"],"date":source["session_date"],"folder":source["folder"],"states":states,"warnings":imported["warnings"]})
             except (ValueError,OSError,KeyError):

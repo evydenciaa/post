@@ -367,7 +367,7 @@ def main():
             schemas=schemas,
             queue_path=args.queue,
             consent_confirmed=not args.unconfirmed,
-            require_visual_audit=bool(args.root or args.require_visual_audit),
+            require_visual_audit=True,
         )
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return 0
