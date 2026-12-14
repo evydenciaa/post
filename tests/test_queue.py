@@ -19,7 +19,7 @@ class QueueTests(unittest.TestCase):
         self.db=q.connect(Path(self.tmp.name)/"test.sqlite3")
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(self.db.close)
-        self.plan={"workspace_scope":"test-workspace","items":[{"integration_id":"test","format":"carousel","caption":"example","scheduled_at":"2030-12-20T18:00:00-03:00","settings":{},"media":[{"sha256":"a"*64}]}]}
+        self.plan={"workspace_scope":"test-workspace","items":[{"integration_id":"test","format":"carousel","caption":"example","scheduled_at":"2030-12-20T18:00:00-03:00","settings":{},"media":[{"sha256":"a"*64,"path":"workspace/inbox/test.jpg"}]}]}
         self.plan["approval_digest"]=q.fingerprint(self.plan)
     def reserve(self):
         with patch.object(q.post,"validate"):
@@ -56,6 +56,11 @@ class QueueTests(unittest.TestCase):
             data=q.payload(self.db,self.plan,0)
             self.assertEqual(data["posts"][0]["value"][0]["image"][0]["id"],"media1")
             self.assertEqual(data["date"],"2030-12-20T21:00:00Z")
+    def test_calendar_conflict(self):
+        config={"minimum_gap_minutes":240,"default_max_feed_posts_per_profile_day":2}
+        rows=[{"local":"2026-12-14T11:45:00-03:00","utc":"2026-12-14T14:45:00+00:00","goal":"test"}]
+        existing={"posts":[{"integrationId":"test","publishDate":"2026-12-14T15:00:00","state":"QUEUE"}]}
+        self.assertEqual(cal.assign(config,rows,{"primary":"test"},existing),[])
     def test_calendar(self):
         config={"phases":[{"start":"2026-12-14","end":"2026-12-14","candidate_times":["11:45"],"goal":"test"}]}
         rows=cal.candidates(config,date(2026,12,14),date(2026,12,14),datetime(2026,12,13,tzinfo=timezone.utc))
