@@ -32,22 +32,6 @@
       ]
     }
   ],
-  "profiles": {
-    "primary": [
-      "instagram_natal",
-      "instagram_estudio"
-    ],
-    "secondary": [
-      "facebook_natal",
-      "facebook_estudio",
-      "instagram_fotografo_natal"
-    ],
-    "selective": [
-      "tiktok_natal",
-      "pinterest",
-      "facebook_natal_tematico"
-    ]
-  },
   "editorial_mix": {
     "family_carousel": 50,
     "children_portraits": 20,
@@ -57,5 +41,13 @@
   },
   "default_max_feed_posts_per_profile_day": 2,
   "minimum_gap_minutes": 240,
-  "require_current_offer_confirmation": true
+  "require_current_offer_confirmation": true,
+  "distribution": {
+    "mode": "all_enabled_connected_accounts",
+    "expected_count_at_audit": 13,
+    "resolve_live": true,
+    "allow_skip_only_with_documented_blocker": true,
+    "coverage": "at_least_one_approved_post_per_enabled_profile_during_campaign",
+    "stagger_by_profile": true
+  }
 }

@@ -5,7 +5,7 @@
   "items": [
     {
       "integration_id": "REPLACE",
-      "format": "carousel",
+      "format": "photo",
       "caption": "Legenda aprovada",
       "scheduled_at": "2030-12-20T18:00:00-03:00",
       "settings": {
@@ -17,7 +17,8 @@
           "sha256": "REPLACE",
           "consent_confirmed": false
         }
-      ]
+      ],
+      "platform": "instagram"
     }
   ],
   "workspace_scope": "REPLACE"

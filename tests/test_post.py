@@ -1,6 +1,7 @@
-import importlib.util, tempfile, unittest
+import importlib.util, tempfile, unittest, sys
 from pathlib import Path
 from datetime import datetime, timezone
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 spec=importlib.util.spec_from_file_location("post",Path(__file__).resolve().parents[1]/"tools"/"post.py")
 post=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(post)

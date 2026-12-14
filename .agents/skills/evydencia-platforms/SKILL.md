@@ -1,0 +1,5 @@
+---
+name: evydencia-platforms
+description: Adaptar legendas, títulos, fotos, carrosséis e vídeos de Natal aos limites de cada rede e verificar a cobertura de todos os perfis conectados.
+---
+Leia config/platforms.json e docs/platforms.md. Descubra contas e schemas atuais. Use limite mais restritivo entre cache e schema vivo. Escreva legendas em pt-BR por perfil, com gancho, contexto fotográfico e CTA válido. Conte texto completo em UTF-16, inclusive emojis, espaços e hashtags. Não use limite máximo como meta; reescreva se ultrapassar. TikTok e Pinterest têm título separado. Não invente preço, depoimento, vaga, parceria ou identidade da família. Use post_type conforme a plataforma. Confirme rótulo IA quando exigido, sem presumir resposta do gestor. Rode tools/platform_rules.py lint e coverage antes da aprovação; corrija bloqueios e peça nova autorização se o plano mudar. Para cada canal habilitado, garanta pelo menos uma publicação planejada no horizonte completo da campanha ou reporte pendência explícita. Não publicar sozinho.

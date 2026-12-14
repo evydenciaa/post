@@ -1,0 +1,54 @@
+{
+  "verified_on": "2026-12-14",
+  "note": "Limites de texto do schema MCP consultado. Quantidades editoriais conservadoras; regras por conta devem ser consultadas antes do envio.",
+  "platforms": {
+    "instagram": {
+      "caption_max": 2200,
+      "editorial_min": 250,
+      "editorial_max": 650,
+      "photo_max": 8,
+      "formats": [
+        "photo",
+        "carousel",
+        "video",
+        "reel",
+        "story"
+      ]
+    },
+    "facebook": {
+      "caption_max": 63206,
+      "editorial_min": 200,
+      "editorial_max": 550,
+      "photo_max": 8,
+      "formats": [
+        "photo",
+        "carousel",
+        "video",
+        "story"
+      ]
+    },
+    "tiktok": {
+      "caption_max": 2000,
+      "title_max": 90,
+      "editorial_min": 100,
+      "editorial_max": 350,
+      "photo_max": 8,
+      "formats": [
+        "photo",
+        "carousel",
+        "video"
+      ]
+    },
+    "pinterest": {
+      "caption_max": 500,
+      "title_max": 100,
+      "editorial_min": 120,
+      "editorial_max": 350,
+      "photo_max": 1,
+      "formats": [
+        "photo",
+        "video"
+      ]
+    }
+  }
+}

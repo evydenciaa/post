@@ -21,3 +21,8 @@ Leia apenas a skill pertinente e docs/workflow.md quando necessário. Use skill 
 - Para toda criação remota reserve o item com tools/publish_queue.py reserve; a chave e o slot ficam persistidos no SQLite. Só a sessão que obteve a reserva pode enviar. Registre o resultado com mark; em interrupção, RESERVED deve ser tratado como incerto. Não retente sem reconciliação. A ferramenta não envia por si.
 - Revalide estado remoto, schema e permissões de publicação a cada lote. Consulte o calendário e o histórico antes de propor horários. Registre a diferença entre QUEUE, PUBLISHED, ERROR, DRAFT e UNKNOWN.
 - Nunca carregar todos os arquivos de mídia em contexto; inventário primeiro, shortlist visual por sessão, depois seleção final.
+
+## V3 — distribuição e regras de formato
+- Natal: TODOS os perfis habilitados retornados pela descoberta atual participam. Não restringir a perfis prioritários. Perfil desconectado, incompatibilidade ou ausência de mídia autorizada: registrar bloqueio, nunca omitir silenciosamente.
+- Use skill evydencia-platforms antes de escrever legendas ou escolher formatos. Leia config/platforms.json e docs/platforms.md. Gere uma legenda por perfil, respeitando objetivo, audiência e contagem UTF-16. Não preencher até o limite máximo nem truncar automaticamente.
+- Inclua platform em cada item do plano. Rode python tools/platform_rules.py lint PLANO antes da aprovação, e python tools/platform_rules.py coverage PLANO SNAPSHOT para conferir todos os canais habilitados. O validador de publicação também aplica as regras locais. Consulte schema/integração de cada conta antes da criação; o menor limite aplicável prevalece.

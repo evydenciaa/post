@@ -38,3 +38,10 @@ Preencha workspace_scope com alias local estável da conta iHatePosting autentic
 - A reserva não é um token de uso único remoto; o operador precisa respeitá-la. Não reutilize payload após a primeira tentativa.
 
 Para filtrar horários por perfil, exporte o JSON normalizado da consulta oficial de posts (objeto {"posts":[...]}, com integrationId, publishDate e state) em workspace/state/existing.json. Crie accounts.json com mapa de aliases para IDs autorizados. Execute campaign_calendar.py --start 2026-12-14 --end 2026-12-20 --accounts workspace/state/accounts.json --existing workspace/state/existing.json. O snapshot deve ser recente e cobrir a janela e margens do intervalo mínimo; confira novamente antes de agendar. Não representa disponibilidade de ensaios.
+
+## V3 — todos os perfis e adaptação por rede
+- Leia docs/platforms.md e a skill evydencia-platforms.
+- Inclua platform em cada item e escreva uma legenda específica por perfil. Limites operacionais: Instagram 2200; Facebook 63206; TikTok 2000/título 90; Pinterest 500/título 100. Contagem UTF-16 conservadora.
+- `python tools/platform_rules.py lint workspace/plans/lote.json` — valida legenda, título, formato e mídia antes da aprovação.
+- `python tools/platform_rules.py coverage workspace/plans/campanha.json workspace/state/integrations.json` — verifica cobertura de todos os habilitados e plataforma correspondente.
+- Snapshot real de integrações fica local. O lint não substitui schemas vivos nem aprovação. Todas as contas participam, sem selecionar apenas as prioritárias. O agendamento continua condicionado à autorização do lote.

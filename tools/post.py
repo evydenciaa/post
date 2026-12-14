@@ -2,6 +2,7 @@
 import argparse, hashlib, json, shutil, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path
+from platform_rules import validate_item
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "workspace"
 EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff", ".mp4", ".mov", ".mkv", ".avi"}
@@ -44,6 +45,7 @@ def validate(plan, now=None):
     if not isinstance(plan.get("items"),list) or not plan["items"]: raise ValueError("empty plan")
     slots=set(); keys=set()
     for item in plan["items"]:
+        validate_item(item)
         account=item["integration_id"]
         if not isinstance(account,str) or not account.strip() or account=="REPLACE": raise ValueError("invalid account")
         if not item.get("caption","").strip() or not item.get("format","").strip(): raise ValueError("caption/format missing")
