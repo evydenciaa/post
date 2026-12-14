@@ -3,7 +3,7 @@
 1. Autenticação CLI e/ou MCP. Descubra integrações habilitadas e settings atuais. Use CLI para mídia local. Não exponha IDs privados ou credenciais.
 2. Inventário: python tools/post.py inventory. Use lotes pequenos para análise visual, sem mover originais. Consentimento precisa de fonte do gestor.
 3. Consulte posts:list no período e histórico relevante; campaign_calendar.py gera apenas horários candidatos. Preencha plano com um item por perfil, formato, legenda, mídia ordenada e settings.
-4. fingerprint: python tools/queue.py fingerprint PLANO. Apresente digest e prévia. Após aprovação explícita, grave approved_by, approved_at (offset) e approval_digest no JSON. Um digest não autentica identidade; apenas vincula conteúdo aprovado.
+4. fingerprint: python tools/publish_queue.py fingerprint PLANO. Apresente digest e prévia. Após aprovação explícita, grave approved_by, approved_at (offset) e approval_digest no JSON. Um digest não autentica identidade; apenas vincula conteúdo aprovado.
 ## Executar
 5. Revalidar esquema oficial, permissões, conflito remoto e hashes. Enviar/reusar mídia autorizada via CLI; path deve vir do retorno ou media:list, confirmar media:status quando aplicável.
 6. reserve PLANO INDICE. Se houver reserva prévia ou colisão, não criar. Só após resultado positivo execute criação remota via um transporte. A reserva é durável e não expira automaticamente. Para lotes, reserve e execute um item por vez.
@@ -25,3 +25,7 @@ https://developers.openai.com/codex/guides/agents-md
 https://developers.openai.com/codex/mcp
 https://ihateposting.com/ai-agents/codex
 https://github.com/iHatePostingOrg/iHatePosting-Agent/blob/main/SKILL.md
+
+## Registro de upload e payload
+Use claim-upload antes da chamada de upload e confirm-upload somente após resposta verificada (ID, path HTTPS, pronto). RESERVED no upload é ambíguo após falha; consulte media:list e media:status; não confie apenas no nome. O registro depende da correspondência real de hash, escopo, mídia e retorno. Não marque READY por suposição.
+O comando payload gera JSON seguindo os exemplos oficiais em https://github.com/iHatePostingOrg/iHatePosting-Agent/tree/main/examples, sem chamada de rede. Só gera se o item estiver reservado, fingerprint íntegra e todas as mídias READY. Use --json após validar a conta e settings; o arquivo inclui IDs e URLs privados, portanto mantenha em workspace/state. Não reenviar o arquivo depois de uma tentativa ambígua.

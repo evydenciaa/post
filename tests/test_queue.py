@@ -10,7 +10,7 @@ sys.path.insert(0,str(ROOT/"tools"))
 def load(name,file):
     spec=importlib.util.spec_from_file_location(name,ROOT/"tools"/file)
     mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
-q=load("evy_queue","queue.py")
+q=load("evy_queue","publish_queue.py")
 cal=load("evy_calendar","campaign_calendar.py")
 
 class QueueTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class QueueTests(unittest.TestCase):
         self.db=q.connect(Path(self.tmp.name)/"test.sqlite3")
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(self.db.close)
-        self.plan={"items":[{"integration_id":"test","format":"carousel","caption":"example","scheduled_at":"2030-12-20T18:00:00-03:00","settings":{},"media":[{"sha256":"a"*64}]}]}
+        self.plan={"workspace_scope":"test-workspace","items":[{"integration_id":"test","format":"carousel","caption":"example","scheduled_at":"2030-12-20T18:00:00-03:00","settings":{},"media":[{"sha256":"a"*64}]}]}
         self.plan["approval_digest"]=q.fingerprint(self.plan)
     def reserve(self):
         with patch.object(q.post,"validate"):
@@ -45,6 +45,17 @@ class QueueTests(unittest.TestCase):
         self.plan["approval_digest"]=q.fingerprint(self.plan)
         with self.assertRaises(q.sqlite3.IntegrityError): self.reserve()
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],1)
+    def test_upload_and_payload(self):
+        with patch.object(q.post,"validate"):
+            self.assertEqual(q.claim_upload(self.db,self.plan,0,0)["action"],"upload")
+            with self.assertRaises(ValueError): q.claim_upload(self.db,self.plan,0,0)
+            q.confirm_upload(self.db,"test-workspace","a"*64,"media1","https://example.test/asset.jpg")
+            self.assertEqual(q.claim_upload(self.db,self.plan,0,0)["action"],"reuse")
+            with self.assertRaises(ValueError): q.payload(self.db,self.plan,0)
+            self.reserve()
+            data=q.payload(self.db,self.plan,0)
+            self.assertEqual(data["posts"][0]["value"][0]["image"][0]["id"],"media1")
+            self.assertEqual(data["date"],"2030-12-20T21:00:00Z")
     def test_calendar(self):
         config={"phases":[{"start":"2026-12-14","end":"2026-12-14","candidate_times":["11:45"],"goal":"test"}]}
         rows=cal.candidates(config,date(2026,12,14),date(2026,12,14),datetime(2026,12,13,tzinfo=timezone.utc))

@@ -19,5 +19,6 @@
         }
       ]
     }
-  ]
+  ],
+  "workspace_scope": "REPLACE"
 }

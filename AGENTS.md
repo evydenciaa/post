@@ -17,7 +17,7 @@ Leia apenas a skill pertinente e docs/workflow.md quando necessário. Use skill 
 
 ## Operação V2
 - Para campanha natalina use skill evydencia-natal e config/campaigns/natal-2026.json. A campanha é temporal; não reutilize ofertas depois do encerramento.
-- Para aprovar lote: gere prévia e fingerprint com tools/queue.py fingerprint. Após autorização explícita do gestor, registre approved_by, approved_at e approval_digest igual à fingerprint exibida. Valide novamente antes de cada reserva. Nunca invente a aprovação.
-- Para toda criação remota reserve o item com tools/queue.py reserve; a chave e o slot ficam persistidos no SQLite. Só a sessão que obteve a reserva pode enviar. Registre o resultado com mark; em interrupção, RESERVED deve ser tratado como incerto. Não retente sem reconciliação. A ferramenta não envia por si.
+- Para aprovar lote: gere prévia e fingerprint com tools/publish_queue.py fingerprint. Após autorização explícita do gestor, registre approved_by, approved_at e approval_digest igual à fingerprint exibida. Valide novamente antes de cada reserva. Nunca invente a aprovação.
+- Para toda criação remota reserve o item com tools/publish_queue.py reserve; a chave e o slot ficam persistidos no SQLite. Só a sessão que obteve a reserva pode enviar. Registre o resultado com mark; em interrupção, RESERVED deve ser tratado como incerto. Não retente sem reconciliação. A ferramenta não envia por si.
 - Revalide estado remoto, schema e permissões de publicação a cada lote. Consulte o calendário e o histórico antes de propor horários. Registre a diferença entre QUEUE, PUBLISHED, ERROR, DRAFT e UNKNOWN.
 - Nunca carregar todos os arquivos de mídia em contexto; inventário primeiro, shortlist visual por sessão, depois seleção final.
