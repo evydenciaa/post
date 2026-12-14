@@ -35,4 +35,14 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(vh.state(db,"s","ig1","session","new"),"PUBLISHED_MATCHED")
             self.assertEqual(vh.state(db,"s","ig2","session","hash"),"AUDIT_INCOMPLETE")
             db.close()
+    def test_history_partial_export_not_negative(self):
+        import history_import as hi
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); folder=root/"export";folder.mkdir()
+            Image.new("RGB",(50,50),"red").save(folder/"one.jpg")
+            db=vh.connect(root/"v.sqlite")
+            manifest={"scope":"s","account":"a","verified_by":"operator","source":"test","platform":"tiktok","since":"2026-10-01T03:00:00Z","through":datetime.now(timezone.utc).isoformat(),"complete":True,"all_children_reviewed":True,"video_coverage_verified":False,"items":[{"post_id":"p","child_id":"c","published":"2026-12-01T10:00:00Z","permalink":"https://www.tiktok.com/@test/video/1","path":"one.jpg"}]}
+            self.assertFalse(hi.run(db,manifest,folder,root)["complete"])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM history_images").fetchone()[0],1)
+            db.close()
 if __name__=="__main__":unittest.main()

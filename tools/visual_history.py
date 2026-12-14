@@ -43,6 +43,7 @@ def connect(path=None):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS history_scans(scope TEXT, account TEXT, started TEXT, finished TEXT, since TEXT, complete INTEGER, PRIMARY KEY(scope,account));
     CREATE TABLE IF NOT EXISTS history_images(scope TEXT, account TEXT, post_id TEXT, child_id TEXT, permalink TEXT, published TEXT, fp TEXT, preview TEXT, PRIMARY KEY(scope,account,post_id,child_id));
+    CREATE TABLE IF NOT EXISTS rejected_candidates(scope TEXT,account TEXT,session_id TEXT,signature TEXT,post_id TEXT,child_id TEXT,image_id TEXT,PRIMARY KEY(scope,account,session_id,signature,post_id,child_id,image_id));
     CREATE TABLE IF NOT EXISTS audit_results(scope TEXT, account TEXT, session_id TEXT, signature TEXT, state TEXT, checked TEXT, evidence TEXT, PRIMARY KEY(scope,account,session_id,signature));
     """)
     return db
@@ -75,6 +76,7 @@ def audit(db,scope,account,manifest,root,now=None):
         return {"session_id":sid,"signature":sig,"account":account,"state":"PUBLISHED_MATCHED"}
     rows=db.execute("SELECT post_id,child_id,permalink,fp,preview FROM history_images WHERE scope=? AND account=?",(scope,account)).fetchall()
     remote=[(pid,cid,link,json.loads(fp),preview) for pid,cid,link,fp,preview in rows]
+    rejected={tuple(x) for x in db.execute("SELECT post_id,child_id,image_id FROM rejected_candidates WHERE scope=? AND account=? AND session_id=? AND signature=?",(scope,account,sid,sig))}
     candidates=[]; exact=None; incomplete=bool(manifest.get("warnings"))
     for m in manifest["items"]:
         file=(Path(root)/m["path"]).resolve()
@@ -87,7 +89,7 @@ def audit(db,scope,account,manifest,root,now=None):
             if match:
                 evidence={"image_id":m["image_id"],"local_path":m["path"],"post_id":pid,"child_id":cid,"permalink":link,"preview":preview,"method":match}
                 if match=="EXACT": exact=evidence;break
-                candidates.append(evidence)
+                if (pid,cid,m["image_id"]) not in rejected: candidates.append(evidence)
         if exact:break
     scan=db.execute("SELECT finished,since,complete FROM history_scans WHERE scope=? AND account=?",(scope,account)).fetchone()
     if exact: status="PUBLISHED_MATCHED"; evidence=[exact]
@@ -98,11 +100,14 @@ def audit(db,scope,account,manifest,root,now=None):
         db.execute("INSERT OR REPLACE INTO audit_results VALUES(?,?,?,?,?,?,?)",(scope,account,sid,sig,status,now.isoformat(),json.dumps(evidence)))
     return {"session_id":sid,"signature":sig,"account":account,"state":status,"evidence":evidence}
 
-def confirm(db,scope,account,sid,signature,post_id,child_id,image_id):
+def confirm(db,scope,account,sid,signature,post_id,child_id,image_id,reject=False):
     row=db.execute("SELECT state,evidence FROM audit_results WHERE scope=? AND account=? AND session_id=? AND signature=?",(scope,account,sid,signature)).fetchone()
     if not row or row[0]!="POSSIBLE_MATCH":raise ValueError("no candidate to confirm")
     match=next((x for x in json.loads(row[1]) if (x["post_id"],x["child_id"],x["image_id"])==(post_id,child_id,image_id)),None)
     if not match:raise ValueError("candidate not found")
+    if reject:
+        with db: db.execute("INSERT OR IGNORE INTO rejected_candidates VALUES(?,?,?,?,?,?,?)",(scope,account,sid,signature,post_id,child_id,image_id))
+        return
     match["method"]="VISUAL_REVIEW_CONFIRMED"
     with db:
         db.execute("UPDATE audit_results SET state='PUBLISHED_MATCHED',checked=?,evidence=? WHERE scope=? AND account=? AND session_id=? AND signature=?",(datetime.now(timezone.utc).isoformat(),json.dumps([match]),scope,account,sid,signature))
@@ -124,8 +129,8 @@ def guard(scope,item,required=False):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True)
-    c=sub.add_parser("confirm");c.add_argument("--scope",required=True);c.add_argument("--account",required=True);c.add_argument("--session",required=True);c.add_argument("--signature",required=True);c.add_argument("--post",required=True);c.add_argument("--child",required=True);c.add_argument("--image",required=True)
+    c=sub.add_parser("confirm");c.add_argument("--scope",required=True);c.add_argument("--account",required=True);c.add_argument("--session",required=True);c.add_argument("--signature",required=True);c.add_argument("--post",required=True);c.add_argument("--child",required=True);c.add_argument("--image",required=True);c.add_argument("--reject",action="store_true",help="record a visually reviewed false match")
     args=p.parse_args()
-    with connect() as db:confirm(db,args.scope,args.account,args.session,args.signature,args.post,args.child,args.image)
-    print("MATCH CONFIRMED for this account only")
+    with connect() as db:confirm(db,args.scope,args.account,args.session,args.signature,args.post,args.child,args.image,args.reject)
+    print("CANDIDATE REJECTED; rerun audit" if args.reject else "MATCH CONFIRMED for this account only")
 if __name__=="__main__":main()

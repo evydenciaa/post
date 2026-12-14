@@ -1,0 +1,21 @@
+{
+  "scope": "REPLACE",
+  "account": "REPLACE",
+  "platform": "instagram",
+  "verified_by": "REPLACE",
+  "source": "official export or documented native account review",
+  "since": "2026-10-01T03:00:00Z",
+  "through": "2026-12-14T16:00:00Z",
+  "complete": false,
+  "all_children_reviewed": false,
+  "video_coverage_verified": false,
+  "items": [
+    {
+      "post_id": "REPLACE",
+      "child_id": "REPLACE",
+      "permalink": "https://www.instagram.com/p/REPLACE/",
+      "published": "2026-12-11T15:00:00Z",
+      "path": "example.jpg"
+    }
+  ]
+}
