@@ -72,7 +72,10 @@ def coverage(plan,snapshot):
             errors.append({"index":i,"reason":"disabled" if ident in all_accounts else "unknown integration"})
         elif item.get("platform")!=enabled[ident].get("platform"):
             errors.append({"index":i,"reason":"platform mismatch"})
-        else: seen.add(ident)
+        else:
+            try: validate_item(item)
+            except (ValueError,TypeError,KeyError,AttributeError) as exc: errors.append({"index":i,"reason":str(exc)})
+            else: seen.add(ident)
     missing=sorted(set(enabled)-seen)
     return {"ok":bool(enabled) and not missing and not errors,"enabled":len(enabled),"covered":len(seen),"missing":missing,"errors":errors}
 def read(path):

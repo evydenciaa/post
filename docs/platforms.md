@@ -31,3 +31,6 @@ Metas e tetos de quantidade locais são decisões editoriais, não limites ofici
 - https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post
 - https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post
 - https://developers.pinterest.com/docs/work-with-organic-content-and-users/create-boards-and-pins/
+
+## Exemplos de voz da marca
+Veja templates/captions.natal.example.json. Cada texto tem um objetivo diferente, não é para replicar literalmente em todos os perfis. Antes de 20/12, use CTA de agendamento e oferta somente quando confirmados; depois, use retrospectiva/agradecimento. O arquivo de exemplos não é um plano de publicação.

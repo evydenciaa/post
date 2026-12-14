@@ -45,3 +45,5 @@ Para filtrar horários por perfil, exporte o JSON normalizado da consulta oficia
 - `python tools/platform_rules.py lint workspace/plans/lote.json` — valida legenda, título, formato e mídia antes da aprovação.
 - `python tools/platform_rules.py coverage workspace/plans/campanha.json workspace/state/integrations.json` — verifica cobertura de todos os habilitados e plataforma correspondente.
 - Snapshot real de integrações fica local. O lint não substitui schemas vivos nem aprovação. Todas as contas participam, sem selecionar apenas as prioritárias. O agendamento continua condicionado à autorização do lote.
+
+Exemplos de legendas específicas: templates/captions.natal.example.json. A cobertura considera somente itens que passam o lint local.

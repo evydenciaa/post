@@ -1,0 +1,23 @@
+{
+  "note": "Exemplos neutros sem oferta ou escassez; personalize após análise visual e confirmação comercial. Não enviar automaticamente.",
+  "platforms": {
+    "instagram": {
+      "caption": "🎄 O Natal passa, mas as lembranças ficam! Cada abraço, sorriso e olhar faz parte de uma história que merece ser guardada. No Estúdio Evydência, em Tijucas/SC, criamos fotografias para celebrar esses momentos em família. Conheça nosso trabalho e fale com a equipe. ✨ #FotosDeNatal #Tijucas #EstudioEvydencia",
+      "format": "carousel"
+    },
+    "facebook": {
+      "caption": "O Natal é feito de pequenos momentos que se tornam grandes lembranças. ❤️ Conheça as fotos de Natal do Estúdio Evydência, em Tijucas/SC, e compartilhe essa inspiração com quem você ama. Saiba mais com nossa equipe.",
+      "format": "carousel"
+    },
+    "tiktok": {
+      "title": "Fotos de Natal em Tijucas 🎄",
+      "caption": "Sorrisos, abraços e muita magia de Natal! ✨ Conheça as fotos do Estúdio Evydência, em Tijucas/SC. #FotosDeNatal #Tijucas #NatalEmFamilia",
+      "format": "carousel"
+    },
+    "pinterest": {
+      "title": "Fotos de Natal em família em Tijucas | Estúdio Evydência",
+      "caption": "Inspiração para fotografias de Natal em família, retratos infantis e ensaios natalinos em Tijucas, Santa Catarina. Conheça o trabalho do Estúdio Evydência e guarde ideias para eternizar momentos especiais.",
+      "format": "photo"
+    }
+  }
+}

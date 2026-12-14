@@ -33,6 +33,9 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(p.coverage({"items":[item()]},snapshot)["missing"],["b"])
         b=item("facebook");b["integration_id"]="b"
         self.assertTrue(p.coverage({"items":[item(),b]},snapshot)["ok"])
+        b["caption"]="x"*63207
+        self.assertFalse(p.coverage({"items":[item(),b]},snapshot)["ok"])
+        b["caption"]="Natal"
         b["platform"]="tiktok"
         self.assertFalse(p.coverage({"items":[item(),b]},snapshot)["ok"])
 if __name__=="__main__": unittest.main()
